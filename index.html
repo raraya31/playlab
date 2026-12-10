@@ -997,7 +997,7 @@ function startAnim(def, seed) {
     const a = S.anim; if (!a) return; const sp = 1; a.acc += Math.min(.1, (now - a.last) / 1000) * sp; a.last = now;
     while (a.acc >= .02 && !a.sim.done) { Sim.stepSim(a.sim, .02); a.acc -= .02; }
     draw();
-    if (a.sim.done) { const r = a.sim.res; $('banner').innerHTML = `${MSG[r.outcome](r, a.sim)} <span class="sp"></span><button id="bRe">↻ Another attempt</button> <button id="bBack">Back to design</button>`; $('bRe').onclick = () => startAnim(a.def); $('bBack').onclick = () => { stopAnim(); $('banner').innerHTML = ''; draw(); }; return; }
+    if (a.sim.done) { const r = a.sim.res; $('banner').innerHTML = `${MSG[r.outcome](r, a.sim)} <span class="sp"></span><button id="bRe">↻ Another attempt</button> <button id="bBack">Back to design</button> <button id="bRun400" class="pri">Run 400 ▸ does it work?</button>`; $('bRun400').onclick = runAnalysis; $('bRe').onclick = () => startAnim(a.def); $('bBack').onclick = () => { stopAnim(); $('banner').innerHTML = ''; draw(); }; return; }
     raf = requestAnimationFrame(loop);
   };
   raf = requestAnimationFrame(loop);
@@ -1127,7 +1127,7 @@ $('zoneIn').onchange = e => { S.zone = Math.max(5, Math.min(S.pitch.L - 10, +e.t
 function renderAna() {
   const el = $('p-ana');
   if (S.running) return;
-  if (!S.mc) { el.innerHTML = '<div class="empty">Run the simulations to see how this play performs.</div>'; return; }
+  if (!S.mc) { el.innerHTML = '<div class="empty">Nothing to show yet.<br><b>Watch one attempt</b> is just a single replay. To find out whether your play works, run hundreds of attempts:<br><br><button id="anaRun" class="pri">' + (gk() ? 'Run 400 goal kicks' : 'Run 400 simulations') + '</button></div>'; const b = anaRun; if (b) b.onclick = runAnalysis; return; }
   if (S.mc.play.mode === 'goalkick') return renderAnaGK();
   const a = S.mc.agg, steps = Sim.sanitizeSteps(S.mc.play), n = a.n, ins = insights(a, S.table, steps, S.mc.play.att.length);
   const vc = a.xgPerRun >= .09 && a.lostRate < .5 ? ['v-good', 'Strong play against this defence'] : a.xgPerRun >= .04 ? ['v-mid', 'Promising but fragile'] : ['v-bad', 'Struggles — needs rework'];
