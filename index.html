@@ -115,7 +115,7 @@ tr.cl{cursor:pointer}tr.cl:hover{background:#1c2633}
   <div class="card">
     <div class="tabs" id="tabs"><button data-t="play" class="act">Play</button><button data-t="def">Defence</button><button data-t="lvl">Level &amp; pitch</button><button data-t="ana">Analysis</button></div>
     <div class="pane act" id="p-play">
-      <div id="gkBox" style="display:none"><h3>Formations</h3><div class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Your team <select id="ourForm"></select> vs opponent <select id="oppForm"></select></div><div class="note">Changing your formation re-lays your players (the routine's pass sequence is kept) and numbers them by position. Opponent formation is also in the Defence tab.</div><h3>Zone 1</h3><div class="note">Success = a teammate (not the keeper) receives the ball beyond the escape line. Zone 1 ends at <input id="zoneIn" type="number" min="5" max="80" step="1" style="width:60px"> m from your goal line. Opponents must stay outside your penalty area until the kick.</div></div>
+      <h3>Formations</h3><div class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Your team <select id="ourForm"></select> vs opponent <select id="oppForm"></select></div><div class="note">Changing your formation re-lays your players (the routine's pass sequence is kept) and numbers them by position. Opponent formation is also in the Defence tab.</div><div id="gkBox" style="display:none"><h3>Zone 1</h3><div class="note">Success = a teammate (not the keeper) receives the ball beyond the escape line. Zone 1 ends at <input id="zoneIn" type="number" min="5" max="80" step="1" style="width:60px"> m from your goal line. Opponents must stay outside your penalty area until the kick.</div></div>
       <h3>Starter plays</h3><div class="tpl" id="tpls"></div>
       <h3>Ball starts with</h3><div><select id="startSel" class="sel"></select></div>
       <h3>Pass sequence</h3><div id="steps"></div>
@@ -180,6 +180,7 @@ const FORMATIONS = {
   '3-4-3':   [[0,.2],[0,.5],[0,.8],[1,.12],[1,.37],[1,.63],[1,.88],[2,.15],[2,.5],[2,.85]],
   '4-5-1':   [[0,.12],[0,.37],[0,.63],[0,.88],[1,.06],[1,.3],[1,.5],[1,.7],[1,.94],[2,.5]],
   '4-1-4-1': [[0,.12],[0,.37],[0,.63],[0,.88],[1,.5],[1.8,.1],[1.8,.37],[1.8,.63],[1.8,.9],[2.5,.5]],
+  '4-1-2-3': [[0,.12],[0,.37],[0,.63],[0,.88],[1,.5],[1.5,.3],[1.5,.7],[2,.15],[2,.5],[2,.85]],
   '2-3-1':   [[0,.3],[0,.7],[1,.15],[1,.5],[1,.85],[2,.5]],
   '3-2-1':   [[0,.15],[0,.5],[0,.85],[1,.3],[1,.7],[2,.5]],
   '3-3-2':   [[0,.2],[0,.5],[0,.8],[1,.2],[1,.5],[1,.8],[2,.35],[2,.65]],
@@ -698,7 +699,8 @@ const SHIRTS = {
   fwd: { 1: [9], 2: [9, 10], 3: [11, 9, 7] },
 };
 const ROLE_OF = { 2: 'RB', 3: 'LB', 4: 'CB', 5: 'CB', 6: 'DM', 7: 'RW', 8: 'CM', 9: 'ST', 10: 'AM', 11: 'LW', 12: 'CM', 13: 'CM', 14: 'CM', 15: 'CM' };
-root.applyFormation = function (p, key, L, Wd) {
+root.applyFormation = function (p, key, L, Wd, mode) {
+  const gkm = mode === 'goalkick', X0 = gkm ? 15 : 38, XS = gkm ? 20.5 : 15, XW = gkm ? 6 : 12;
   const F = root.Sim && root.Sim.FORMATIONS[key]; if (!F) return p;
   const kx = L / 105, ky = Wd / 68, outf = p.att.filter(a => a.role !== 'GK');
   if (F.length !== outf.length) return p;
@@ -711,7 +713,7 @@ root.applyFormation = function (p, key, L, Wd) {
     row.forEach((e, k) => {
       let num = nums[k]; if (num == null || used.has(num)) num = free.shift(); used.add(num);
       const wide = first && F.filter(f => f[0] === 0).length >= 4 && (e.v < .2 || e.v > .8);
-      slots[e.i] = { x: (15 + e.r * 20.5 + (wide ? 6 : 0)) * kx, y: (6 + e.v * 56) * ky, num };
+      slots[e.i] = { x: (X0 + e.r * XS + (wide ? XW : 0)) * kx, y: (6 + e.v * 56) * ky, num };
     });
   });
   const pairs = []; outf.forEach((a, pi) => slots.forEach((s, si) => pairs.push({ pi, si, d: Math.hypot(a.x - s.x, a.y - s.y) })));
@@ -750,10 +752,10 @@ const gk = () => S.mode === 'goalkick';
 const zoneX = () => Math.round(S.zone != null ? S.zone : S.pitch.L / 3);
 const simPitch = () => Object.assign({}, S.pitch, { zone: zoneX() });
 const lab = id => { const a = S.play.att[id - 1]; return a && a.role === 'GK' ? 'GK' : a && a.num ? a.num : id; };
-const defForm = n => ({ 10: '4-3-3', 8: '3-3-2', 6: '2-3-1' })[n];
+const defForm = n => ({ 10: gk() ? '4-3-3' : '4-1-2-3', 8: '3-3-2', 6: '2-3-1' })[n];
 function makePlay(key) {
   const f = FORMATS[S.fmt]; let p = buildPlay(key, f.n, S.pitch.L, S.pitch.Wd, S.mode);
-  if (gk()) { if (!S.ourForm || !FORMATIONS[S.ourForm] || FORMATIONS[S.ourForm].length !== f.n) S.ourForm = defForm(f.n); p = applyFormation(p, S.ourForm, S.pitch.L, S.pitch.Wd); }
+  { if (!S.ourForm || !FORMATIONS[S.ourForm] || FORMATIONS[S.ourForm].length !== f.n) S.ourForm = defForm(f.n); p = applyFormation(p, S.ourForm, S.pitch.L, S.pitch.Wd, S.mode); }
   return p;
 }
 function renderGKForm() {
@@ -1108,7 +1110,7 @@ function renderAnaGK() {
   el.querySelectorAll('tr.cl').forEach(tr => tr.onclick = () => startAnim(presetDef(tr.dataset.k)));
 }
 function setMode(m) {
-  if (S.mode === m) return; stopAnim(); S.mode = m; S.mc = null; S.table = null; S.prev = null;
+  if (S.mode === m) return; stopAnim(); S.mode = m; S.ourForm = null; S.mc = null; S.table = null; S.prev = null;
   S.playKey = m === 'goalkick' ? 'shortWide' : 'through';
   S.play = makePlay(S.playKey); S.sel = S.play.start; S.zone = null;
   const dk = m === 'goalkick' ? 'highPress' : 'midBlock'; S.defKey = dk; S.def = presetDef(dk); renderGKForm();
@@ -1150,6 +1152,7 @@ function renderAna() {
 }
 
 /* ---------------- init ---------------- */
+S.ourForm = defForm(FORMATS[S.fmt].n); S.play = makePlay(S.playKey); S.sel = S.play.start;
 renderTpls(); renderPlayPanel(); renderDef(); renderLvl(); renderFormat(); setTool('move');
 requestAnimationFrame(resize);
 })();
