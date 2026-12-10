@@ -14,6 +14,8 @@ h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}
 header .sub{color:var(--mu);font-size:13px;flex:1;min-width:200px}
 button,select,input{font:inherit;color:inherit}
 select{background:#1b2431;color:var(--tx);border:1px solid #3a4a60;border-radius:6px;padding:5px 8px;color-scheme:dark;min-height:30px;min-width:90px}
+input:not([type=range]):not([type=checkbox]):not([type=file]){background:#1b2431;color:var(--tx);border:1px solid #3a4a60;border-radius:6px;padding:6px 8px;color-scheme:dark}
+input::placeholder{color:#7d8ba0;opacity:1}
 select option{background:#1b2431;color:#e6edf5}
 select:focus,input:focus{outline:2px solid var(--ac);outline-offset:1px}
 button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer}
