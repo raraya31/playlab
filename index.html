@@ -13,6 +13,9 @@ header{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:
 h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}
 header .sub{color:var(--mu);font-size:13px;flex:1;min-width:200px}
 button,select,input{font:inherit;color:inherit}
+select{background:#1b2431;color:var(--tx);border:1px solid #3a4a60;border-radius:6px;padding:5px 8px;color-scheme:dark;min-height:30px;min-width:90px}
+select option{background:#1b2431;color:#e6edf5}
+select:focus,input:focus{outline:2px solid var(--ac);outline-offset:1px}
 button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer}
 button:hover{border-color:#44566e}
 button.pri{background:var(--ac);border-color:var(--ac);color:#06210f;font-weight:650}
@@ -102,6 +105,7 @@ tr.cl{cursor:pointer}tr.cl:hover{background:#1c2633}
       <span class="sp"></span>
       <button id="btnUndo" title="Remove last run point of the selected player">Undo point</button>
       <button id="btnClear" title="Clear all runs of the selected player">Clear runs</button>
+      <button id="btnBoard" title="Remove every run and pass; players go back to their formation positions">Clear board</button>
     </div>
     <div id="pitchwrap"><canvas id="pitch"></canvas></div>
     <div id="banner"><span style="color:var(--mu)">Pick a starter play on the right, or build your own — then hit <b style="font-size:inherit">Watch</b> or <b style="font-size:inherit">Run 400 simulations</b>.</span></div>
@@ -819,7 +823,7 @@ const LOST = ['intercepted', 'tackled', 'offside', 'out', 'lostAerial'];
 const TRIG = ['#ffffff', '#ffd84d', '#ff9f43', '#ff6b9d', '#c792ea', '#4dd0e1'];
 const TIER_LABEL = { LSL: 'LSL', LDIR: 'LDIR', LDP: 'LDP', PLSJQ: 'PLSJQ / LSPRO' };
 
-const S = { playKey: 'through', play: clone(PLAYS.through), def: clone(DEFENCES.midBlock), defKey: 'midBlock', tool: 'move', sel: 5, drag: null, anim: null,
+const S = { playKey: 'blank', play: clone(PLAYS.through), def: clone(DEFENCES.midBlock), defKey: 'midBlock', tool: 'move', sel: 5, drag: null, anim: null,
   fmt: '11v11', pitch: Object.assign({}, FORMATS['11v11'], { offside: true }), mc: null, table: null, running: false, lvlA: { age: 'Senior', tier: 'LDP', gender: 'boys' }, lvlD: { age: 'Senior', tier: 'LDP', gender: 'boys' }, prev: null };
 
 /* ---- scenario helpers: 'attack' (finish with a shot) or 'goalkick' (build out of zone 1) ---- */
@@ -830,8 +834,11 @@ const zoneX = () => Math.round(S.zone != null ? S.zone : S.pitch.L / 3);
 const simPitch = () => Object.assign({}, S.pitch, { zone: zoneX() });
 const lab = id => { const a = S.play.att[id - 1]; return a && a.role === 'GK' ? 'GK' : a && a.num ? a.num : id; };
 const defForm = n => ({ 10: gk() ? '4-3-3' : '4-1-2-3', 8: '3-3-2', 6: '2-3-1' })[n];
+const BASE_KEY = { goalkick: 'shortWide', corner: 'nearPost', attack: 'through' };
 function makePlay(key) {
+  const blank = key === 'blank'; if (blank) key = BASE_KEY[S.mode];
   const f = FORMATS[S.fmt]; let p = buildPlay(key, f.n, S.pitch.L, S.pitch.Wd, S.mode);
+  if (blank) { p.name = 'Blank board'; p.desc = ''; p.steps = []; p.att.forEach(a => { a.runs = []; }); }
   if (!ck()) { if (!S.ourForm || !FORMATIONS[S.ourForm] || FORMATIONS[S.ourForm].length !== f.n) S.ourForm = defForm(f.n); p = applyFormation(p, S.ourForm, S.pitch.L, S.pitch.Wd, S.mode); }
   return p;
 }
@@ -968,10 +975,13 @@ function setTool(t) { S.tool = t; $('tMove').classList.toggle('on', t === 'move'
 $('tMove').onclick = () => setTool('move'); $('tDraw').onclick = () => setTool('draw');
 $('btnUndo').onclick = () => { S.play.att[S.sel - 1].runs.pop(); changed(); };
 $('btnClear').onclick = () => { S.play.att[S.sel - 1].runs = []; changed(); };
+function clearBoard() { stopAnim(); S.playKey = 'blank'; S.play = makePlay('blank'); S.sel = S.play.start; S.mc = null; S.table = null; $('banner').innerHTML = '<span style="color:var(--mu)">Board cleared. Drag players, draw runs, and add passes in the Play tab.</span>'; renderTpls(); renderPlayPanel(); renderAna(); changed(); }
+$('btnBoard').onclick = clearBoard;
+const needSteps = () => { if (S.play.steps.length) return false; $('banner').innerHTML = '<span style="color:#e8c547">Add at least one pass or shot first (Play tab → Pass sequence), or pick a starter play.</span>'; showTab('play'); return true; };
 
 /* ---------------- Play panel ---------------- */
 function renderTpls() {
-  $('tpls').innerHTML = Object.entries(gk() ? PLAYS_GK : ck() ? PLAYS_CK : PLAYS).map(([k, p]) => `<button data-k="${k}" class="${k === S.playKey ? 'on' : ''}"><b>${p.name}</b><small>${p.desc}</small></button>`).join('');
+  $('tpls').innerHTML = [['blank', { name: '＋ Blank board', desc: 'Start from scratch: draw your own runs and pass sequence.' }], ...Object.entries(gk() ? PLAYS_GK : ck() ? PLAYS_CK : PLAYS)].map(([k, p]) => `<button data-k="${k}" class="${k === S.playKey ? 'on' : ''}"><b>${p.name}</b><small>${p.desc}</small></button>`).join('');
   $('tpls').querySelectorAll('button').forEach(b => b.onclick = () => { S.playKey = b.dataset.k; S.play = makePlay(b.dataset.k); S.sel = S.play.start; stopAnim(); changed(); renderTpls(); });
 }
 function sel(opts, val, attrs) { return `<select ${attrs}>${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${l}</option>`).join('')}</select>`; }
@@ -1070,7 +1080,7 @@ const MSG = { escaped: r => `✅ <b style="color:#2fbf71">Escaped zone 1</b> —
   noshot: () => 'Play finished without a shot', timeout: () => 'Attack stalled and timed out' };
 let raf = 0;
 function startAnim(def, seed) {
-  stopAnim(); const s = Sim.createSim(S.play, def || S.def, seed || (Math.random() * 1e9) | 0, { record: true, lvlA: S.lvlA, lvlD: S.lvlD, pitch: simPitch() });
+  if (needSteps()) return; stopAnim(); const s = Sim.createSim(S.play, def || S.def, seed || (Math.random() * 1e9) | 0, { record: true, lvlA: S.lvlA, lvlD: S.lvlD, pitch: simPitch() });
   S.anim = { sim: s, acc: 0, last: performance.now(), seed: seed, def: def || S.def }; $('banner').innerHTML = 'Simulating…';
   const loop = now => {
     const a = S.anim; if (!a) return; const sp = 1; a.acc += Math.min(.1, (now - a.last) / 1000) * sp; a.last = now;
@@ -1086,7 +1096,7 @@ $('btnWatch').onclick = () => startAnim();
 
 /* ---------------- Monte Carlo ---------------- */
 function runAnalysis() {
-  if (S.running) return; stopAnim(); S.running = true; $('btnRun').disabled = true; showTab('ana');
+  if (S.running || needSteps()) return; stopAnim(); S.running = true; $('btnRun').disabled = true; showTab('ana');
   const jobs = [{ key: 'current', def: clone(S.def), n: 400 }, ...defKeys().map(k => ({ key: k, def: presetDef(k), n: 150 }))];
   const total = jobs.reduce((a, j) => a + j.n, 0), res = {}, seed0 = (Math.random() * 1e9) | 0, opts = { lvlA: clone(S.lvlA), lvlD: clone(S.lvlD), pitch: clone(simPitch()) }, play = clone(S.play); let ji = 0, done = 0;
   $('p-ana').innerHTML = '<h3>Simulating…</h3><div class="prog"><div id="pg"></div></div><div class="note" id="pgt"></div>';
@@ -1246,7 +1256,7 @@ $('impFile').onchange = e => {
 };
 function setMode(m) {
   if (S.mode === m) return; stopAnim(); S.mode = m; S.ourForm = null; S.mc = null; S.table = null; S.prev = null;
-  S.playKey = { goalkick: 'shortWide', corner: 'nearPost', attack: 'through' }[m];
+  S.playKey = 'blank';
   S.play = makePlay(S.playKey); S.sel = S.play.start; S.zone = null;
   const dk = { goalkick: 'highPress', corner: 'cornerMix', attack: 'midBlock' }[m]; S.defKey = dk; S.def = presetDef(dk); renderGKForm();
   modeChrome(m);
@@ -1281,6 +1291,7 @@ function renderAna() {
   <h3>Where it breaks down</h3>${stages}
   <h3>Against every defence</h3><table><tr><th>Defence</th><th>Shot</th><th>Goal</th><th>xG/att</th><th>Lost</th></tr>${rows}</table>
   <p class="note">Dots on the pitch: green = goals, other colours = where shots were taken or where the ball was lost (colours as in the bar above). Results vary run to run; more attempts give steadier numbers.</p>`;
+  if (vc[0] === 'v-bad') { el.querySelector('.verdict').insertAdjacentHTML('afterend', '<p><button id="anaClear">Didn\'t work? Clear the board and start over</button></p>'); $('anaClear').onclick = clearBoard; }
   el.querySelectorAll('tr.cl').forEach(tr => tr.onclick = () => startAnim(presetDef(tr.dataset.k)));
 }
 
