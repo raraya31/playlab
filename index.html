@@ -115,7 +115,7 @@ tr.cl{cursor:pointer}tr.cl:hover{background:#1c2633}
   <div class="card">
     <div class="tabs" id="tabs"><button data-t="play" class="act">Play</button><button data-t="def">Defence</button><button data-t="lvl">Level &amp; pitch</button><button data-t="ana">Analysis</button></div>
     <div class="pane act" id="p-play">
-      <div id="gkBox" style="display:none"><h3>Zone 1</h3><div class="note">Success = a teammate (not the keeper) receives the ball beyond the escape line. Zone 1 ends at <input id="zoneIn" type="number" min="5" max="80" step="1" style="width:60px"> m from your goal line. Opponents must stay outside your penalty area until the kick.</div></div>
+      <div id="gkBox" style="display:none"><h3>Formations</h3><div class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Your team <select id="ourForm"></select> vs opponent <select id="oppForm"></select></div><div class="note">Changing your formation re-lays your players (the routine's pass sequence is kept) and numbers them by position. Opponent formation is also in the Defence tab.</div><h3>Zone 1</h3><div class="note">Success = a teammate (not the keeper) receives the ball beyond the escape line. Zone 1 ends at <input id="zoneIn" type="number" min="5" max="80" step="1" style="width:60px"> m from your goal line. Opponents must stay outside your penalty area until the kick.</div></div>
       <h3>Starter plays</h3><div class="tpl" id="tpls"></div>
       <h3>Ball starts with</h3><div><select id="startSel" class="sel"></select></div>
       <h3>Pass sequence</h3><div id="steps"></div>
@@ -176,6 +176,10 @@ const FORMATIONS = {
   '5-3-2':   [[0,.08],[0,.28],[0,.5],[0,.72],[0,.92],[1,.25],[1,.5],[1,.75],[2,.4],[2,.6]],
   '4-2-3-1': [[0,.12],[0,.37],[0,.63],[0,.88],[1,.35],[1,.65],[1.7,.15],[1.7,.5],[1.7,.85],[2.2,.5]],
   '5-4-1':   [[0,.08],[0,.28],[0,.5],[0,.72],[0,.92],[1,.12],[1,.37],[1,.63],[1,.88],[2,.5]],
+  '3-5-2':   [[0,.2],[0,.5],[0,.8],[1,.06],[1,.3],[1,.5],[1,.7],[1,.94],[2,.38],[2,.62]],
+  '3-4-3':   [[0,.2],[0,.5],[0,.8],[1,.12],[1,.37],[1,.63],[1,.88],[2,.15],[2,.5],[2,.85]],
+  '4-5-1':   [[0,.12],[0,.37],[0,.63],[0,.88],[1,.06],[1,.3],[1,.5],[1,.7],[1,.94],[2,.5]],
+  '4-1-4-1': [[0,.12],[0,.37],[0,.63],[0,.88],[1,.5],[1.8,.1],[1.8,.37],[1.8,.63],[1.8,.9],[2.5,.5]],
   '2-3-1':   [[0,.3],[0,.7],[1,.15],[1,.5],[1,.85],[2,.5]],
   '3-2-1':   [[0,.15],[0,.5],[0,.85],[1,.3],[1,.7],[2,.5]],
   '3-3-2':   [[0,.2],[0,.5],[0,.8],[1,.2],[1,.5],[1,.8],[2,.35],[2,.65]],
@@ -280,6 +284,8 @@ function computeTargets(s, shapeOnly) {
   out[nOut] = { x: W - clamp((dp.line - 18) * 0.3 + 2.2, 2.2, 11), y: clamp(GY + (b.y - GY) * 0.14, GY - (GW / 2 - 0.35), GY + (GW / 2 - 0.35)), role: 'gk', urgent: false };
   const taken = new Set();
   const carrier = b.mode === 'held' ? b.holder : null;
+  const gkHas = s.gkMode && carrier && carrier.isGK;   /* nobody presses a keeper who has the ball: sides hold shape outside the box */
+  if (s.gkMode && (!s.live || gkHas)) for (let i = 0; i < nOut; i++) if (Math.abs(out[i].y - GY) < s.boxW / 2 + 1) out[i].x = Math.max(out[i].x, s.boxD + 1.2);
 
   /* --- ball in flight: interceptors / contest --- */
   if (b.mode === 'ground' || b.mode === 'shot') {
@@ -304,7 +310,7 @@ function computeTargets(s, shapeOnly) {
       else {
         let bi = -1, bd = 1e9;
         for (let i = 0; i < nOut; i++) { if (taken.has(i)) continue; const dd = hyp(D[i].x - tx, D[i].y - ty); if (dd < bd) { bd = dd; bi = i; } }
-        if (bi >= 0 && bd < 20) { out[bi] = { x: tx + 1.0, y: ty, role: 'close', urgent: true }; taken.add(bi); }
+        if (bi >= 0 && bd < 20 && !(s.gkMode && s.A[b.to - 1] && s.A[b.to - 1].isGK)) { out[bi] = { x: tx + 1.0, y: ty, role: 'close', urgent: true }; taken.add(bi); }
       }
     }
   } else if (b.mode === 'air') {
@@ -313,7 +319,7 @@ function computeTargets(s, shapeOnly) {
     order.sort((p, q) => p.d - q.d);
     for (const o of order.slice(0, 2)) { out[o.i] = { x: lx, y: ly, role: 'contest', urgent: true }; taken.add(o.i); }
     if (lx > W - 17 * KX && Math.abs(ly - GY) < 22 * KY) out[nOut] = { x: lx, y: ly, role: 'claim', urgent: true };
-  } else if (!shapeOnly) {
+  } else if (!shapeOnly && !gkHas) {
     /* --- ball held or loose: pressing --- */
     const K = 1 + (dp.press > .35 ? 1 : 0) + (dp.press > .75 ? 1 : 0), range = (10 + 34 * dp.press) * KX, cand = [];
     for (let i = 0; i < nOut; i++) {
@@ -336,7 +342,7 @@ function computeTargets(s, shapeOnly) {
   const claimed = new Set(); if (carrier) claimed.add(carrier.id);
   const gl = lineX + 0.5;
   for (const a of A) {
-    if (claimed.has(a.id) || a.x <= gl) continue;
+    if (claimed.has(a.id) || a.x <= gl || a.isGK) continue;
     let bi = -1, bd = 30 * KX;
     for (let i = 0; i < nOut; i++) { if (taken.has(i)) continue; const dd = hyp(D[i].x - a.x, D[i].y - a.y); if (dd < bd) { bd = dd; bi = i; } }
     if (bi >= 0) {
@@ -353,14 +359,17 @@ function computeTargets(s, shapeOnly) {
     if (taken.has(i)) continue;
     const hx = out[i].x, hy = out[i].y;
     let best = null, bd = R;
-    for (const a of A) { if (claimed.has(a.id)) continue; const dd = hyp(a.x - hx, a.y - hy); if (dd < bd) { bd = dd; best = a; } }
+    for (const a of A) { if (claimed.has(a.id) || a.isGK) continue; const dd = hyp(a.x - hx, a.y - hy); if (dd < bd) { bd = dd; best = a; } }
     if (best) {
       claimed.add(best.id);
       const gx = W - best.x, gy = GY - best.y, g = hyp(gx, gy) || 1;
       out[i] = { x: lerp(hx, best.x + gx / g * 1.4, w), y: lerp(hy, best.y + gy / g * 1.4, w), role: 'mark', urgent: false };
     }
   }
-  if (s.gkMode && !s.live) for (let i = 0; i < nOut; i++) if (Math.abs(out[i].y - GY) < s.boxW / 2 + 1) out[i].x = Math.max(out[i].x, s.boxD + 1.2);
+  if (s.gkMode) for (let i = 0; i < nOut; i++) {
+    if (!s.live || gkHas) { if (Math.abs(out[i].y - GY) < s.boxW / 2 + 1) out[i].x = Math.max(out[i].x, s.boxD + 1.2); }
+    else if (out[i].role !== 'intercept' && out[i].role !== 'contest') out[i].x = Math.max(out[i].x, 0.5 * s.boxD);   /* never swarm our keeper / six-yard box */
+  }
   return out;
 }
 
@@ -680,6 +689,41 @@ root.buildPlay = function (key, n, L, Wd, mode) {
   p.start = map[p.start]; p.steps.forEach(s => { if (s.kind === 'pass') s.to = map[s.to]; });
   return p;
 };
+/* Re-shape our side into a chosen formation (goal-kick build-out layout) and give players real shirt numbers (GK 1, RB 2, LB 3, CBs 4/5, DM 6, RW 7, CM 8, ST 9, AM 10, LW 11).
+   Each routine player moves to the nearest free slot, taking his runs with him, so the pass sequence stays meaningful. */
+const SHIRTS = {
+  def: { 2: [4, 5], 3: [3, 5, 2], 4: [3, 4, 5, 2], 5: [3, 4, 5, 6, 2] },
+  mid: { 1: [6], 2: [6, 8], 3: [8, 6, 10], 4: [11, 6, 8, 7], 5: [11, 8, 6, 14, 7] },
+  amid: { 1: [10], 2: [10, 8], 3: [11, 10, 7], 4: [11, 8, 10, 7] },
+  fwd: { 1: [9], 2: [9, 10], 3: [11, 9, 7] },
+};
+const ROLE_OF = { 2: 'RB', 3: 'LB', 4: 'CB', 5: 'CB', 6: 'DM', 7: 'RW', 8: 'CM', 9: 'ST', 10: 'AM', 11: 'LW', 12: 'CM', 13: 'CM', 14: 'CM', 15: 'CM' };
+root.applyFormation = function (p, key, L, Wd) {
+  const F = root.Sim && root.Sim.FORMATIONS[key]; if (!F) return p;
+  const kx = L / 105, ky = Wd / 68, outf = p.att.filter(a => a.role !== 'GK');
+  if (F.length !== outf.length) return p;
+  const groups = {}; F.forEach(([r, v], i) => { const g = Math.round(r * 2) / 2; (groups[g] = groups[g] || []).push({ r, v, i }); });
+  const keys = Object.keys(groups).map(Number).sort((a, b) => a - b), slots = new Array(F.length), used = new Set(), free = [12, 13, 14, 15, 16, 17];
+  keys.forEach((g, gi) => {
+    const row = groups[g].sort((a, b) => a.v - b.v), last = gi === keys.length - 1 && gi > 0, first = gi === 0;
+    const tbl = first ? SHIRTS.def : last ? SHIRTS.fwd : (gi === 1 ? SHIRTS.mid : SHIRTS.amid);
+    const nums = tbl[row.length] || [];
+    row.forEach((e, k) => {
+      let num = nums[k]; if (num == null || used.has(num)) num = free.shift(); used.add(num);
+      const wide = first && F.filter(f => f[0] === 0).length >= 4 && (e.v < .2 || e.v > .8);
+      slots[e.i] = { x: (15 + e.r * 20.5 + (wide ? 6 : 0)) * kx, y: (6 + e.v * 56) * ky, num };
+    });
+  });
+  const pairs = []; outf.forEach((a, pi) => slots.forEach((s, si) => pairs.push({ pi, si, d: Math.hypot(a.x - s.x, a.y - s.y) })));
+  pairs.sort((a, b) => a.d - b.d); const pu = new Set(), su = new Set();
+  for (const q of pairs) {
+    if (pu.has(q.pi) || su.has(q.si)) continue; pu.add(q.pi); su.add(q.si);
+    const a = outf[q.pi], s = slots[q.si], dx = s.x - a.x, dy = s.y - a.y;
+    a.x = s.x; a.y = s.y; a.runs.forEach(r => { r.x += dx; r.y += dy; }); a.num = s.num; a.role = ROLE_OF[s.num] || 'CM';
+  }
+  const g = p.att.find(a => a.role === 'GK'); if (g) g.num = 1;
+  p.formation = key; return p;
+};
 root.PLAYS = PLAYS;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -705,7 +749,18 @@ S.mode = 'attack'; S.zone = null;
 const gk = () => S.mode === 'goalkick';
 const zoneX = () => Math.round(S.zone != null ? S.zone : S.pitch.L / 3);
 const simPitch = () => Object.assign({}, S.pitch, { zone: zoneX() });
-const lab = id => { const a = S.play.att[id - 1]; return a && a.role === 'GK' ? 'GK' : id; };
+const lab = id => { const a = S.play.att[id - 1]; return a && a.role === 'GK' ? 'GK' : a && a.num ? a.num : id; };
+const defForm = n => ({ 10: '4-3-3', 8: '3-3-2', 6: '2-3-1' })[n];
+function makePlay(key) {
+  const f = FORMATS[S.fmt]; let p = buildPlay(key, f.n, S.pitch.L, S.pitch.Wd, S.mode);
+  if (gk()) { if (!S.ourForm || !FORMATIONS[S.ourForm] || FORMATIONS[S.ourForm].length !== f.n) S.ourForm = defForm(f.n); p = applyFormation(p, S.ourForm, S.pitch.L, S.pitch.Wd); }
+  return p;
+}
+function renderGKForm() {
+  if (!$('ourForm')) return; const n = FORMATS[S.fmt].n, ks = Object.keys(FORMATIONS).filter(k => FORMATIONS[k].length === n);
+  const opts = v => ks.map(k => `<option ${k === v ? 'selected' : ''}>${k}</option>`).join('');
+  $('ourForm').innerHTML = opts(S.ourForm); $('oppForm').innerHTML = opts(S.def.formation);
+}
 
 /* ---------------- canvas ---------------- */
 const cv = $('pitch'), ctx = cv.getContext('2d'); let sc = 10;
@@ -781,14 +836,14 @@ function drawDesign() {
     dot(mx, my, R * .55, '#0e5a7a', '#7fd7ff', i + 1);
   });
   for (const a of pl.att) {
-    dot(a.x, a.y, R, ourFill(a), a.id === S.sel ? '#fff' : '#1d4ed8', a.role === 'GK' ? 'GK' : a.id);
+    dot(a.x, a.y, R, ourFill(a), a.id === S.sel ? '#fff' : '#1d4ed8', lab(a.id));
     if (a.id === pl.start) { ctx.beginPath(); ctx.arc(px(a.x) + R * .9, py(a.y) - R * .9, R * .38, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke(); }
   }
 }
 function drawAnim() {
   const s = S.anim.sim, R = Math.max(9, 1.15 * sc);
   drawZone();
-  for (const a of s.A) dot(a.x, a.y, R, a.isGK ? '#14b8a6' : '#3b82f6', '#1d4ed8', a.isGK ? 'GK' : a.id);
+  for (const a of s.A) dot(a.x, a.y, R, a.isGK ? '#14b8a6' : '#3b82f6', '#1d4ed8', lab(a.id));
   for (const d of s.D) dot(d.x, d.y, R, d.gk ? '#e8c547' : '#e5534b', d.gk ? '#8a6d00' : '#a02a24');
   ctx.beginPath(); s.trail.forEach((p, i) => { i ? ctx.lineTo(px(p.x), py(p.y) - p.z * sc * .5) : ctx.moveTo(px(p.x), py(p.y) - p.z * sc * .5); }); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; ctx.stroke();
   const b = s.ball; ctx.beginPath(); ctx.arc(px(b.x), py(b.y), R * .22 + 1, 0, 7); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fill();
@@ -838,18 +893,18 @@ $('btnClear').onclick = () => { S.play.att[S.sel - 1].runs = []; changed(); };
 /* ---------------- Play panel ---------------- */
 function renderTpls() {
   $('tpls').innerHTML = Object.entries(gk() ? PLAYS_GK : PLAYS).map(([k, p]) => `<button data-k="${k}" class="${k === S.playKey ? 'on' : ''}"><b>${p.name}</b><small>${p.desc}</small></button>`).join('');
-  $('tpls').querySelectorAll('button').forEach(b => b.onclick = () => { S.playKey = b.dataset.k; S.play = buildPlay(b.dataset.k, FORMATS[S.fmt].n, S.pitch.L, S.pitch.Wd, S.mode); S.sel = S.play.start; stopAnim(); changed(); renderTpls(); });
+  $('tpls').querySelectorAll('button').forEach(b => b.onclick = () => { S.playKey = b.dataset.k; S.play = makePlay(b.dataset.k); S.sel = S.play.start; stopAnim(); changed(); renderTpls(); });
 }
 function sel(opts, val, attrs) { return `<select ${attrs}>${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${l}</option>`).join('')}</select>`; }
-const PLAYER_OPTS = () => S.play.att.map(a => [a.id, `${a.id} · ${a.role}`]);
+const PLAYER_OPTS = () => S.play.att.map(a => [a.id, `${lab(a.id)} · ${a.role}`]);
 function renderPlayPanel() {
   const pl = S.play; fixSteps();
   $('startSel').innerHTML = PLAYER_OPTS().map(([v, l]) => `<option value="${v}" ${v === pl.start ? 'selected' : ''}>${l}</option>`).join('');
   const tr = $('trig'), cur = tr.value || '0'; let o = '<option value="0">Kick-off</option>'; for (let k = 1; k <= Math.max(1, passCount()); k++) o += `<option value="${k}">Pass ${k} is hit</option>`; tr.innerHTML = o; tr.value = cur <= Math.max(1, passCount()) ? cur : '0';
   let from = pl.start;
   $('steps').innerHTML = pl.steps.map((st, i) => {
-    if (st.kind === 'shot') return `<div class="step"><span class="n">${i + 1}</span>Shot by <b>${from}</b><label>hold</label><input type="number" min="0" max="3" step=".05" value="${st.hold}" data-i="${i}" data-f="hold"><button class="x" data-i="${i}" data-f="del">✕</button></div>`;
-    const h = `<div class="step"><span class="n">${i + 1}</span><b>${from}</b> → ${sel(PLAYER_OPTS().filter(([v]) => v !== from), st.to, `data-i="${i}" data-f="to"`)}${sel([['ground', 'Ground'], ['through', 'Through'], ['lofted', 'Lofted']], st.type, `data-i="${i}" data-f="type"`)}<label>hold</label><input type="number" min="0" max="3" step=".05" value="${st.hold}" data-i="${i}" data-f="hold"><button class="x" data-i="${i}" data-f="del">✕</button></div>`;
+    if (st.kind === 'shot') return `<div class="step"><span class="n">${i + 1}</span>Shot by <b>${lab(from)}</b><label>hold</label><input type="number" min="0" max="3" step=".05" value="${st.hold}" data-i="${i}" data-f="hold"><button class="x" data-i="${i}" data-f="del">✕</button></div>`;
+    const h = `<div class="step"><span class="n">${i + 1}</span><b>${lab(from)}</b> → ${sel(PLAYER_OPTS().filter(([v]) => v !== from), st.to, `data-i="${i}" data-f="to"`)}${sel([['ground', 'Ground'], ['through', 'Through'], ['lofted', 'Lofted']], st.type, `data-i="${i}" data-f="type"`)}<label>hold</label><input type="number" min="0" max="3" step=".05" value="${st.hold}" data-i="${i}" data-f="hold"><button class="x" data-i="${i}" data-f="del">✕</button></div>`;
     from = st.to; return h;
   }).join('') || '<div class="note">No steps yet — add a pass or a shot.</div>';
   $('steps').querySelectorAll('[data-f]').forEach(el => el.onchange = el.onclick = ev => {
@@ -868,7 +923,7 @@ const SLIDERS = [['line', 'Back-line height (m from own goal)', 0, 0, 1], ['pres
 function renderDef() {
   $('defPresets').innerHTML = Object.entries(DEFENCES).map(([k, d]) => `<button data-k="${k}" class="${S.defKey === k ? 'on' : ''}">${d.name}</button>`).join('') + (S.defKey === 'custom' ? '<button class="on">Custom</button>' : '');
   $('defPresets').querySelectorAll('button[data-k]').forEach(b => b.onclick = () => { S.defKey = b.dataset.k; S.def = presetDef(b.dataset.k); renderDef(); changed(); });
-  $('formSel').innerHTML = Object.keys(FORMATIONS).filter(k => FORMATIONS[k].length === FORMATS[S.fmt].n).map(f => `<option ${f === S.def.formation ? 'selected' : ''}>${f}</option>`).join('');
+  $('formSel').innerHTML = Object.keys(FORMATIONS).filter(k => FORMATIONS[k].length === FORMATS[S.fmt].n).map(f => `<option ${f === S.def.formation ? 'selected' : ''}>${f}</option>`).join(''); renderGKForm();
   $('sliders').innerHTML = SLIDERS.map(([k, l, mn, mx, st]) => { if (k === 'line') { const kx = S.pitch.L / 105; mn = Math.round(15 * kx); mx = Math.round(65 * kx); } return `<div class="row"><div class="lab"><span>${l}</span><span id="v_${k}">${S.def[k]}</span></div><input type="range" min="${mn}" max="${mx}" step="${st}" value="${S.def[k]}" data-k="${k}"></div>`; }).join('');
   $('sliders').querySelectorAll('input').forEach(i => i.oninput = () => { S.def[i.dataset.k] = +i.value; $('v_' + i.dataset.k).textContent = i.value; S.defKey = 'custom'; changed(); });
   $('trap').checked = S.def.trap;
@@ -905,7 +960,7 @@ function setFormat(fmt, L, Wd, gw, off) {
     const kx = np.L / old.L, ky = np.Wd / old.Wd;
     S.play.att.forEach(a => { a.x *= kx; a.y *= ky; a.runs.forEach(r => { r.x *= kx; r.y *= ky; }); }); S.def.line = Math.round(S.def.line * kx);
   } else {
-    S.play = buildPlay(S.playKey, f.n, np.L, np.Wd, S.mode); S.sel = S.play.start; S.zone = null;
+    S.play = makePlay(S.playKey); S.sel = S.play.start; S.zone = null;
     const k = S.defKey === 'custom' ? 'midBlock' : S.defKey; S.defKey = k; S.def = presetDef(k);
   }
   stopAnim(); renderFormat(); renderDef(); changed(); resize();
@@ -928,9 +983,9 @@ function showTab(t) { document.querySelectorAll('#tabs button').forEach(b => b.c
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.t));
 
 /* ---------------- animation ---------------- */
-const MSG = { escaped: r => `✅ <b style="color:#2fbf71">Escaped zone 1</b> — player ${r.by} receives at ${r.x.toFixed(0)} m after ${r.t.toFixed(1)} s`, goal: r => `⚽ <b style="color:#2fbf71">GOAL!</b> xG ${r.xg.toFixed(2)}`, saved: r => `🧤 <b style="color:#e8c547">Saved</b> — keeper denies it (xG ${r.xg.toFixed(2)})`, offtarget: r => `<b style="color:#8a93a0">Off target</b> — wide or over (xG ${r.xg.toFixed(2)})`,
+const MSG = { escaped: r => `✅ <b style="color:#2fbf71">Escaped zone 1</b> — player ${lab(r.by)} receives at ${r.x.toFixed(0)} m after ${r.t.toFixed(1)} s`, goal: r => `⚽ <b style="color:#2fbf71">GOAL!</b> xG ${r.xg.toFixed(2)}`, saved: r => `🧤 <b style="color:#e8c547">Saved</b> — keeper denies it (xG ${r.xg.toFixed(2)})`, offtarget: r => `<b style="color:#8a93a0">Off target</b> — wide or over (xG ${r.xg.toFixed(2)})`,
   blocked: () => `<b style="color:#f0883e">Shot blocked</b> by a defender`, intercepted: (r, s) => `<b style="color:#e5534b">Pass ${r.stage + 1} intercepted</b> ${r.gk ? 'by the keeper' : 'by a defender'}`, tackled: (r, s) => `<b style="color:#e5534b">Tackled</b> — player ${s.steps[r.stage] ? s.steps[r.stage].from : ''} lost the ball`,
-  offside: r => `🚩 <b style="color:#a371f7">Offside</b> — runner (${r.by}) was ahead of the last defender when the pass was played`, out: () => `<b style="color:#5b7a99">Pass ran out of play</b>`, lostAerial: r => `<b style="color:#c9894f">Lost the aerial duel</b> ${r.gk ? '— keeper claimed it' : ''}`,
+  offside: r => `🚩 <b style="color:#a371f7">Offside</b> — runner (${lab(r.by)}) was ahead of the last defender when the pass was played`, out: () => `<b style="color:#5b7a99">Pass ran out of play</b>`, lostAerial: r => `<b style="color:#c9894f">Lost the aerial duel</b> ${r.gk ? '— keeper claimed it' : ''}`,
   noshot: () => 'Play finished without a shot', timeout: () => 'Attack stalled and timed out' };
 let raf = 0;
 function startAnim(def, seed) {
@@ -1054,9 +1109,9 @@ function renderAnaGK() {
 }
 function setMode(m) {
   if (S.mode === m) return; stopAnim(); S.mode = m; S.mc = null; S.table = null; S.prev = null;
-  const f = FORMATS[S.fmt]; S.playKey = m === 'goalkick' ? 'shortWide' : 'through';
-  S.play = buildPlay(S.playKey, f.n, S.pitch.L, S.pitch.Wd, m); S.sel = S.play.start; S.zone = null;
-  const dk = m === 'goalkick' ? 'highPress' : 'midBlock'; S.defKey = dk; S.def = presetDef(dk);
+  S.playKey = m === 'goalkick' ? 'shortWide' : 'through';
+  S.play = makePlay(S.playKey); S.sel = S.play.start; S.zone = null;
+  const dk = m === 'goalkick' ? 'highPress' : 'midBlock'; S.defKey = dk; S.def = presetDef(dk); renderGKForm();
   $('mAtk').classList.toggle('act', m === 'attack'); $('mGk').classList.toggle('act', m === 'goalkick'); $('gkBox').style.display = m === 'goalkick' ? '' : 'none';
   $('zoneIn').value = zoneX(); $('btnRun').textContent = m === 'goalkick' ? 'Run 400 goal kicks' : 'Run 400 simulations';
   document.querySelector('header .sub').textContent = m === 'goalkick' ? 'Test different ways to restart from a goal kick and get the ball out of zone 1 against a pressing opponent — with the risks and rewards worked out for you.' : 'Design an attacking play, then stress-test it against an AI defence — hundreds of simulated attempts, with the pros and cons worked out for you.';
@@ -1064,6 +1119,8 @@ function setMode(m) {
   renderTpls(); renderPlayPanel(); renderDef(); renderAna(); changed();
 }
 $('mAtk').onclick = () => setMode('attack'); $('mGk').onclick = () => setMode('goalkick');
+$('ourForm').onchange = e => { S.ourForm = e.target.value; stopAnim(); S.play = makePlay(S.playKey); S.sel = S.play.start; changed(); renderPlayPanel(); };
+$('oppForm').onchange = e => { S.def.formation = e.target.value; S.defKey = 'custom'; renderDef(); changed(); };
 $('zoneIn').onchange = e => { S.zone = Math.max(5, Math.min(S.pitch.L - 10, +e.target.value || S.pitch.L / 3)); S.mc = null; changed(); renderAna(); };
 function renderAna() {
   const el = $('p-ana');
