@@ -88,6 +88,7 @@ tr.cl{cursor:pointer}tr.cl:hover{background:#1c2633}
 <header>
   <h1>⚽ Play Lab</h1>
   <div class="sub">Design an attacking play, then stress-test it against an AI defence — hundreds of simulated attempts, with the pros and cons worked out for you.</div>
+  <span class="tabs" style="margin:0;display:inline-flex;gap:4px"><button id="mAtk" class="act">Attack play</button><button id="mGk">Goal kick</button></span>
   <button id="btnWatch">▶ Watch one attempt</button>
   <button id="btnRun" class="pri">Run 400 simulations</button>
 </header>
@@ -114,6 +115,7 @@ tr.cl{cursor:pointer}tr.cl:hover{background:#1c2633}
   <div class="card">
     <div class="tabs" id="tabs"><button data-t="play" class="act">Play</button><button data-t="def">Defence</button><button data-t="lvl">Level &amp; pitch</button><button data-t="ana">Analysis</button></div>
     <div class="pane act" id="p-play">
+      <div id="gkBox" style="display:none"><h3>Zone 1</h3><div class="note">Success = a teammate (not the keeper) receives the ball beyond the escape line. Zone 1 ends at <input id="zoneIn" type="number" min="5" max="80" step="1" style="width:60px"> m from your goal line. Opponents must stay outside your penalty area until the kick.</div></div>
       <h3>Starter plays</h3><div class="tpl" id="tpls"></div>
       <h3>Ball starts with</h3><div><select id="startSel" class="sel"></select></div>
       <h3>Pass sequence</h3><div id="steps"></div>
@@ -186,6 +188,7 @@ const DEFENCES = {
   midBlock:    { name: 'Mid block',    fm: { 7: '2-3-1', 9: '3-3-2' }, formation: '4-4-2', line: 38, press: .5,  compact: .7,  marking: .2,  aggr: .55, trap: false },
   lowBlock:    { name: 'Low block',    fm: { 7: '3-2-1', 9: '3-4-1' }, formation: '5-4-1', line: 22, press: .2,  compact: .85, marking: .3,  aggr: .4,  trap: false },
   manMark:     { name: 'Man-marking',  fm: { 7: '2-3-1', 9: '2-4-2' }, formation: '4-4-2', line: 36, press: .6,  compact: .3,  marking: .95, aggr: .7,  trap: false },
+  fullPress:   { name: 'Full press (man-to-man)', fm: { 7: '2-3-1', 9: '3-3-2' }, formation: '4-3-3', line: 74, press: 1, compact: .3, marking: .95, aggr: .9, trap: false },
   offsideTrap: { name: 'Offside trap', fm: { 7: '2-3-1', 9: '3-3-2' }, formation: '4-4-2', line: 44, press: .45, compact: .7,  marking: .1,  aggr: .5,  trap: true  },
 };
 
@@ -234,9 +237,10 @@ function createSim(play, def, seed, opts) {
   const gauss = () => { let u = 0; while (u === 0) u = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng()); };
   const nn = opts.noNoise ? 0 : 1;
   const s = { pitch, lA: levelMods(opts.lvlA), lD: levelMods(opts.lvlD), rng, gauss, def, t: 0, A: [], D: [], steps: sanitizeSteps(play), stepIdx: 0, passes: 0, passTimes: [0],
-              done: false, res: null, events: [], trail: [], holdTimer: 0.3, xg: 0, shot: null, record: !!opts.record };
+              done: false, res: null, events: [], trail: [], holdTimer: 0.3, xg: 0, shot: null, record: !!opts.record,
+              gkMode: play.mode === 'goalkick', live: false, zoneX: pitch.zone || W / 3, boxD: pitch.box ? pitch.box[0] : 16.5 * KX, boxW: pitch.box ? pitch.box[1] : 40.32 * KY };
   for (const a of play.att) {
-    s.A.push({ x: a.x + gauss() * .4 * nn, y: a.y + gauss() * .4 * nn, vx: 0, vy: 0, speed: (8.5 + gauss() * .3 * nn) * s.lA.spd, id: a.id,
+    s.A.push({ isGK: a.role === 'GK', x: a.x + gauss() * .4 * nn, y: a.y + gauss() * .4 * nn, vx: 0, vy: 0, speed: (a.role === 'GK' ? 6.6 : 8.5 + gauss() * .3 * nn) * s.lA.spd, id: a.id,
                runs: a.runs.map(r => ({ x: r.x, y: r.y, after: r.after | 0, delay: r.delay || 0 })), wp: 0 });
   }
   FORMATIONS[def.formation].forEach(([r, v], i) => {
@@ -270,6 +274,9 @@ function computeTargets(s, shapeOnly) {
     out[i] = { x: Math.max(10 * KX, lineX - d.r * rowSp), y: clamp(GY + (d.v - .5) * width + lat, 2, H - 2), role: 'shape', urgent: false };
   }
   const gk = D[nOut];
+  if (s.gkMode && !s.live) { /* goal kick: opponents must stay outside our penalty area until the ball is kicked */
+    for (let i = 0; i < nOut; i++) if (Math.abs(out[i].y - GY) < s.boxW / 2 + 1) out[i].x = Math.max(out[i].x, s.boxD + 1.2);
+  }
   out[nOut] = { x: W - clamp((dp.line - 18) * 0.3 + 2.2, 2.2, 11), y: clamp(GY + (b.y - GY) * 0.14, GY - (GW / 2 - 0.35), GY + (GW / 2 - 0.35)), role: 'gk', urgent: false };
   const taken = new Set();
   const carrier = b.mode === 'held' ? b.holder : null;
@@ -353,6 +360,7 @@ function computeTargets(s, shapeOnly) {
       out[i] = { x: lerp(hx, best.x + gx / g * 1.4, w), y: lerp(hy, best.y + gy / g * 1.4, w), role: 'mark', urgent: false };
     }
   }
+  if (s.gkMode && !s.live) for (let i = 0; i < nOut; i++) if (Math.abs(out[i].y - GY) < s.boxW / 2 + 1) out[i].x = Math.max(out[i].x, s.boxD + 1.2);
   return out;
 }
 
@@ -373,20 +381,31 @@ function endSim(s, outcome, info) {
   const b = s.ball; let covers = 0; for (const a of s.A) if (a.x < b.x - 1) covers++;
   s.done = true;
   s.res = Object.assign({ outcome, stage: s.stepIdx, t: s.t, x: b.x, y: b.y, xg: s.xg || 0, shotDist: s.shot ? s.shot.dist : null, sx: s.shot ? s.shot.x : null, sy: s.shot ? s.shot.y : null, covers }, info || {});
+  if (s.gkMode) { /* goal-kick scenario: how dangerous is the place where we lost it? */
+    s.res.zone1 = b.x < s.zoneX;
+    s.res.risk = LOSTSET.includes(outcome) ? xgAt(b.x, b.y) * (outcome === 'out' ? 0.1 : 1) : 0;
+  }
+}
+const LOSTSET = ['intercepted', 'tackled', 'offside', 'out', 'lostAerial'];
+/* rough chance the opponent creates a goal from winning the ball at (x,y) in our half (they attack the goal at x = 0) */
+function xgAt(x, y) {
+  const dist = hyp(x, y - GY), ang = Math.abs(Math.atan2(GY + GW / 2 - y, Math.max(x, 0.5)) - Math.atan2(GY - GW / 2 - y, Math.max(x, 0.5)));
+  return Math.min(0.65, 1 / (1 + Math.exp(-(-0.2 + 2.2 * ang - 0.10 * dist)))) * 0.6;
 }
 
 function doPass(s, st) {
   const b = s.ball, P = b.holder, R = s.A[st.to - 1], nOut = s.D.length - 1, type = st.type;
   const pr = pressure(s, P), L = s.lA;
   let line = -1; for (let i = 0; i < nOut; i++) line = Math.max(line, s.D[i].x);
-  const off = s.pitch.offside !== false && R.x > line + 0.15 && R.x > W / 2 && R.x > P.x + 0.15;
-  s.passes++; s.passTimes[s.passes] = s.t;
+  const off = !s.gkMode && s.pitch.offside !== false && R.x > line + 0.15 && R.x > W / 2 && R.x > P.x + 0.15;
+  s.passes++; s.passTimes[s.passes] = s.t; s.live = true;
+  const lofSp = (P.isGK ? 21 : 17) * L.pwr;
   const d0 = hyp(R.x - P.x, R.y - P.y);
   const v = (type === 'ground' ? clamp(9 + 0.8 * d0, 12, 26) : type === 'through' ? clamp(8 + 0.7 * d0, 11, 22) : 0) * L.pwr;
   let tx = R.x, ty = R.y, T = 0;
   for (let k = 0; k < 3; k++) {
     const d = hyp(tx - b.x, ty - b.y);
-    T = type === 'lofted' ? clamp(d / (17 * L.pwr) + 0.55, 0.9, 2.8) : d / v;
+    T = type === 'lofted' ? clamp(d / lofSp + 0.55, 0.9, 5) : d / v;
     const q = predict(s, R, T);
     if (type === 'ground') { tx = lerp(R.x, q.x, 0.5); ty = lerp(R.y, q.y, 0.5); }
     else {
@@ -428,13 +447,14 @@ function gain(s, R, header) {
   const st = s.steps[s.stepIdx];
   s.holdTimer = header && st ? Math.min(st.hold, 0.1) : st ? st.hold : 0.2;
   s.events.push({ t: s.t, type: 'receive', id: R.id });
+  if (s.gkMode && !R.isGK && R.x >= s.zoneX) endSim(s, 'escaped', { by: R.id });   /* got it out of zone 1 with possession */
 }
 
 function landAir(s) {
   const b = s.ball, R = s.A[b.to - 1], lx = b.air.x1, ly = b.air.y1;
   if (lx < 0 || lx > W || ly < 0 || ly > H) { endSim(s, 'out'); return; }
   const cs = [], dR = hyp(R.x - lx, R.y - ly);
-  if (dR < 2.8) cs.push({ p: R, att: true, sc: s.rng() - dR * 0.12 + 0.45 });
+  if (dR < 2.8) cs.push({ p: R, att: true, sc: s.rng() - dR * 0.12 + (s.gkMode ? 0.05 : 0.45) });
   const dc = []; for (const d of s.D) { const dist = hyp(d.x - lx, d.y - ly); if (dist < (d.gk ? 5.5 : 2.8)) dc.push({ p: d, att: false, sc: s.rng() * s.lD.gk - dist * 0.12 + (d.gk ? 0.15 : 0) }); } dc.sort((p, q) => q.sc - p.sc); for (const x of dc.slice(0, 2)) cs.push(x);
   b.x = lx; b.y = ly; b.air = null; b.z = 0;
   if (!cs.length) { b.mode = 'loose'; b.vx = b.vy = 0; return; }
@@ -551,8 +571,11 @@ function runBatch(play, def, n, seed0, o) { const out = []; for (let i = 0; i < 
 const SHOT_OUT = ['goal', 'saved', 'offtarget', 'blocked'];
 function aggregate(results) {
   const n = results.length, cnt = {}, byStage = {};
-  let xg = 0, covSum = 0, covN = 0, tShot = 0, shotN = 0, dSum = 0, xgShot = 0, tAll = 0;
+  let xg = 0, covSum = 0, covN = 0, tShot = 0, shotN = 0, dSum = 0, xgShot = 0, tAll = 0, riskSum = 0, lostZ1 = 0, escT = 0, escX = 0, escN = 0, lostN = 0;
   for (const r of results) {
+    if (r.risk != null) riskSum += r.risk;
+    if (LOSTSET.includes(r.outcome)) { lostN++; if (r.zone1) lostZ1++; }
+    if (r.outcome === 'escaped') { escN++; escT += r.t; escX += r.x; }
     cnt[r.outcome] = (cnt[r.outcome] || 0) + 1;
     const st = byStage[r.stage] || (byStage[r.stage] = {}); st[r.outcome] = (st[r.outcome] || 0) + 1;
     xg += r.xg || 0; tAll += r.t;
@@ -561,7 +584,8 @@ function aggregate(results) {
   }
   const c = k => (cnt[k] || 0) / n;
   return { n, cnt, byStage, xgPerRun: xg / n, shotRate: shotN / n, goalRate: c('goal'), avgShotXg: shotN ? xgShot / shotN : 0,
-           avgTShot: shotN ? tShot / shotN : 0, avgShotDist: shotN ? dSum / shotN : 0, lostRate: 1 - shotN / n - c('noshot') - c('timeout'),
+           avgTShot: shotN ? tShot / shotN : 0, avgShotDist: shotN ? dSum / shotN : 0, lostRate: lostN / n,
+           escRate: escN / n, lostZ1Rate: lostZ1 / n, riskPerRun: riskSum / n, avgEscT: escN ? escT / escN : 0, avgEscX: escN ? escX / escN : 0,
            avgCover: covN ? covSum / covN : 0, rate: c, avgT: tAll / n };
 }
 
@@ -606,14 +630,53 @@ const PLAYS = {
     6, [P(10, 'lofted', .35), P(9, 'through', .35), SHOT(.1)],
     { 10: { pos: [72, 60], runs: [[80, 58, 0]] }, 9: { runs: [[88, 38, 1, 0.55]] }, 8: { runs: [[80, 16, 1]] }, 7: { runs: [[72, 44, 1]] } }),
 };
-/* Adapt an 11v11 starter play to n outfield players on an L x Wd pitch: keep the players the play actually uses, rescale coordinates */
-root.buildPlay = function (key, n, L, Wd) {
-  const p = JSON.parse(JSON.stringify(PLAYS[key])), kx = L / 105, ky = Wd / 68;
+/* ---- Goal-kick build-out routines. Our goal is at x = 0, the keeper (id 11) starts with the ball on the 6-yard line. ---- */
+const BASE_GK = [
+  [1, 14, 24, 'CB'], [2, 14, 44, 'CB'], [3, 22, 7, 'LB'], [4, 22, 61, 'RB'], [5, 30, 34, 'DM'],
+  [6, 38, 22, 'CM'], [7, 38, 46, 'CM'], [8, 50, 10, 'LW'], [9, 56, 34, 'ST'], [10, 50, 58, 'RW'], [11, 5, 34, 'GK'],
+];
+function mkG(name, desc, steps, tweaks) {
+  const att = BASE_GK.map(([id, x, y, role]) => ({ id, x, y, role, runs: [] }));
+  for (const id in tweaks) {
+    const t = tweaks[id], a = att[id - 1];
+    if (t.pos) { a.x = t.pos[0]; a.y = t.pos[1]; }
+    if (t.runs) a.runs = t.runs.map(r => ({ x: r[0], y: r[1], after: r[2] || 0, delay: r[3] || 0 }));
+  }
+  return { name, desc, start: 11, steps, att, mode: 'goalkick' };
+}
+const G0 = (to, type) => P(to, type || 'ground', 1.0);   /* keeper takes his time before the kick */
+const PLAYS_GK = {
+  shortWide: mkG('Short to the CB, then wide', 'Keeper plays short to the left centre-back who finds the full-back running into space, then up the line to the winger.',
+    [G0(1), P(3, 'ground', .3), P(8, 'ground', .3)],
+    { 3: { runs: [[30, 9, 1, 0.1]] }, 8: { runs: [[46, 14, 1, 0.2]] }, 5: { runs: [[27, 28, 1]] } }),
+  thirdMan: mkG('Third-man out (GK → CB → DM → CM)', 'Pull a presser onto the centre-back, bounce it off the dropping DM into the turning CM.',
+    [G0(2), P(5, 'ground', .25), P(6, 'ground', .3)],
+    { 5: { runs: [[24, 36, 1]] }, 6: { runs: [[40, 25, 1, 0.1]] }, 7: { runs: [[40, 44, 0]] } }),
+  viaKeeper: mkG('Pull the press, back through the keeper', 'Play short to the CB, return to the keeper to drag the press across, then switch to the other side and out via the right-back.',
+    [G0(1), P(11, 'ground', .3), P(2, 'ground', .3), P(4, 'ground', .3), P(10, 'ground', .3)],
+    { 4: { runs: [[28, 60, 2]] }, 10: { runs: [[48, 56, 3]] }, 7: { runs: [[38, 50, 3]] } }),
+  longStriker: mkG('Long kick to the striker', 'Skip the press: a long kick to the target man with the midfield pushing up for the second ball.',
+    [G0(9, 'lofted')],
+    { 9: { pos: [58, 34], runs: [[62, 34, 0]] }, 6: { runs: [[54, 26, 0]] }, 7: { runs: [[54, 42, 0]] }, 8: { runs: [[56, 14, 0]] }, 10: { runs: [[56, 54, 0]] } }),
+  longWing: mkG('Long diagonal to the winger', 'Kick to the far winger on the touchline where the full-back is isolated; right-back overlaps for support.',
+    [G0(10, 'lofted')],
+    { 10: { pos: [54, 58], runs: [[58, 57, 0]] }, 4: { runs: [[44, 62, 0]] }, 7: { runs: [[50, 48, 0]] } }),
+};
+root.PLAYS_GK = PLAYS_GK;
+
+/* Adapt a starter play to n outfield players on an L x Wd pitch: keep the players the play actually uses, rescale coordinates */
+root.buildPlay = function (key, n, L, Wd, mode) {
+  const gkm = mode === 'goalkick', src = gkm ? PLAYS_GK : PLAYS;
+  const p = JSON.parse(JSON.stringify(src[key])), kx = L / 105, ky = Wd / 68;
+  const gk = p.att.find(a => a.role === 'GK'), gkId = gk ? gk.id : -1;
   const chain = [p.start]; p.steps.forEach(s => { if (s.kind === 'pass' && !chain.includes(s.to)) chain.push(s.to); });
-  const runners = p.att.filter(a => a.runs.length && !chain.includes(a.id)).map(a => a.id);
-  const rest = [1, 2, 4, 3, 5, 6, 7, 8, 9, 10].filter(i => !chain.includes(i) && !runners.includes(i));
-  const keep = chain.concat(runners, rest).slice(0, n).sort((a, b) => a - b), map = {}; keep.forEach((o, i) => map[o] = i + 1);
-  p.att = keep.map(o => { const a = p.att[o - 1]; return { id: map[o], role: a.role, x: a.x * kx, y: a.y * ky, runs: a.runs.map(r => ({ x: r.x * kx, y: r.y * ky, after: r.after, delay: r.delay })) }; });
+  const chainOut = chain.filter(i => i !== gkId);
+  const runners = p.att.filter(a => a.role !== 'GK' && a.runs.length && !chain.includes(a.id)).map(a => a.id);
+  const rest = (gkm ? [1, 2, 5, 3, 4, 6, 7, 10, 8, 9] : [1, 2, 4, 3, 5, 6, 7, 8, 9, 10]).filter(i => !chainOut.includes(i) && !runners.includes(i));
+  const keep = chainOut.concat(runners, rest).slice(0, n).sort((a, b) => a - b), map = {}; keep.forEach((o, i) => map[o] = i + 1);
+  if (gk) map[gkId] = n + 1;
+  const list = keep.map(o => p.att[o - 1]); if (gk) list.push(gk);
+  p.att = list.map(a => ({ id: map[a.id], role: a.role, x: a.x * kx, y: a.y * ky, runs: a.runs.map(r => ({ x: r.x * kx, y: r.y * ky, after: r.after, delay: r.delay })) }));
   p.start = map[p.start]; p.steps.forEach(s => { if (s.kind === 'pass') s.to = map[s.to]; });
   return p;
 };
@@ -628,7 +691,7 @@ const { DEFENCES, FORMATIONS, FORMATS } = Sim; let W = 105, H = 68, GY = 34;
 const $ = id => document.getElementById(id);
 const clone = o => JSON.parse(JSON.stringify(o));
 const pct = v => Math.round(v * 100) + '%';
-const OUT = { goal: ['Goal', '#2fbf71'], saved: ['Saved', '#e8c547'], offtarget: ['Off target', '#8a93a0'], blocked: ['Blocked', '#f0883e'], intercepted: ['Intercepted', '#e5534b'],
+const OUT = { escaped: ['Escaped zone 1', '#2fbf71'], goal: ['Goal', '#2fbf71'], saved: ['Saved', '#e8c547'], offtarget: ['Off target', '#8a93a0'], blocked: ['Blocked', '#f0883e'], intercepted: ['Intercepted', '#e5534b'],
   tackled: ['Tackled', '#b3261e'], offside: ['Offside', '#a371f7'], out: ['Out of play', '#5b7a99'], lostAerial: ['Lost aerial duel', '#a0663c'], noshot: ['No shot', '#555'], timeout: ['Timed out', '#444'] };
 const LOST = ['intercepted', 'tackled', 'offside', 'out', 'lostAerial'];
 const TRIG = ['#ffffff', '#ffd84d', '#ff9f43', '#ff6b9d', '#c792ea', '#4dd0e1'];
@@ -636,6 +699,13 @@ const TIER_LABEL = { LSL: 'LSL', LDIR: 'LDIR', LDP: 'LDP', PLSJQ: 'PLSJQ / LSPRO
 
 const S = { playKey: 'through', play: clone(PLAYS.through), def: clone(DEFENCES.midBlock), defKey: 'midBlock', tool: 'move', sel: 5, drag: null, anim: null,
   fmt: '11v11', pitch: Object.assign({}, FORMATS['11v11'], { offside: true }), mc: null, table: null, running: false, lvlA: { age: 'Senior', tier: 'LDP', gender: 'boys' }, lvlD: { age: 'Senior', tier: 'LDP', gender: 'boys' }, prev: null };
+
+/* ---- scenario helpers: 'attack' (finish with a shot) or 'goalkick' (build out of zone 1) ---- */
+S.mode = 'attack'; S.zone = null;
+const gk = () => S.mode === 'goalkick';
+const zoneX = () => Math.round(S.zone != null ? S.zone : S.pitch.L / 3);
+const simPitch = () => Object.assign({}, S.pitch, { zone: zoneX() });
+const lab = id => { const a = S.play.att[id - 1]; return a && a.role === 'GK' ? 'GK' : id; };
 
 /* ---------------- canvas ---------------- */
 const cv = $('pitch'), ctx = cv.getContext('2d'); let sc = 10;
@@ -676,15 +746,24 @@ function arrow(x0, y0, x1, y1, col, w, dash) {
 }
 function locAt(id, k) { const a = S.play.att[id - 1]; let p = { x: a.x, y: a.y }; for (const r of a.runs) if (r.after <= k) p = r; return p; }
 
+function drawZone() {
+  if (!gk()) return; const z = zoneX();
+  ctx.fillStyle = 'rgba(229,83,75,.10)'; ctx.fillRect(px(0), py(0), z * sc, H * sc);
+  ctx.setLineDash([10, 7]); ctx.strokeStyle = 'rgba(255,140,130,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px(z), py(0)); ctx.lineTo(px(z), py(H)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(255,170,160,.95)'; ctx.font = `600 ${Math.round(sc * 1.5)}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('ZONE 1', px(z / 2), py(H - 1.5));
+  ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.font = `${Math.round(sc * 1.15)}px system-ui`; ctx.fillText('escape line', px(z) + 6, py(2.4));
+}
+const ourFill = a => a.role === 'GK' ? '#14b8a6' : '#3b82f6';
 function drawDesign() {
   const pl = S.play, steps = Sim.sanitizeSteps(pl), R = Math.max(9, 1.15 * sc);
-  if (!S.prev) S.prev = Sim.previewDefence(pl, S.def, S.pitch);
+  drawZone();
+  if (!S.prev) S.prev = Sim.previewDefence(pl, S.def, simPitch());
   for (const d of S.prev) dot(d.x, d.y, R * .8, d.gk ? 'rgba(232,197,71,.35)' : 'rgba(229,83,75,.32)');
-  if (S.mc && $('p-ana').classList.contains('act') === false || S.mc) {
+  if (S.mc) {
     for (const r of S.mc.res) {
       if (r.outcome === 'noshot' || r.outcome === 'timeout') continue;
       const col = OUT[r.outcome][1], x = r.sx != null ? r.sx : r.x, y = r.sx != null ? r.sy : r.y;
-      ctx.globalAlpha = r.outcome === 'goal' ? .9 : .28; dot(x, y, r.outcome === 'goal' ? R * .35 : R * .25, col);
+      ctx.globalAlpha = gk() ? (r.outcome === 'escaped' ? .18 : .6) : (r.outcome === 'goal' ? .9 : .28); dot(x, y, r.outcome === 'goal' ? R * .35 : R * .25, col);
     } ctx.globalAlpha = 1;
   }
   for (const a of pl.att) {   // runs
@@ -702,13 +781,14 @@ function drawDesign() {
     dot(mx, my, R * .55, '#0e5a7a', '#7fd7ff', i + 1);
   });
   for (const a of pl.att) {
-    dot(a.x, a.y, R, '#3b82f6', a.id === S.sel ? '#fff' : '#1d4ed8', a.id);
+    dot(a.x, a.y, R, ourFill(a), a.id === S.sel ? '#fff' : '#1d4ed8', a.role === 'GK' ? 'GK' : a.id);
     if (a.id === pl.start) { ctx.beginPath(); ctx.arc(px(a.x) + R * .9, py(a.y) - R * .9, R * .38, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke(); }
   }
 }
 function drawAnim() {
   const s = S.anim.sim, R = Math.max(9, 1.15 * sc);
-  for (const a of s.A) dot(a.x, a.y, R, '#3b82f6', '#1d4ed8', a.id);
+  drawZone();
+  for (const a of s.A) dot(a.x, a.y, R, a.isGK ? '#14b8a6' : '#3b82f6', '#1d4ed8', a.isGK ? 'GK' : a.id);
   for (const d of s.D) dot(d.x, d.y, R, d.gk ? '#e8c547' : '#e5534b', d.gk ? '#8a6d00' : '#a02a24');
   ctx.beginPath(); s.trail.forEach((p, i) => { i ? ctx.lineTo(px(p.x), py(p.y) - p.z * sc * .5) : ctx.moveTo(px(p.x), py(p.y) - p.z * sc * .5); }); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; ctx.stroke();
   const b = s.ball; ctx.beginPath(); ctx.arc(px(b.x), py(b.y), R * .22 + 1, 0, 7); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fill();
@@ -757,8 +837,8 @@ $('btnClear').onclick = () => { S.play.att[S.sel - 1].runs = []; changed(); };
 
 /* ---------------- Play panel ---------------- */
 function renderTpls() {
-  $('tpls').innerHTML = Object.entries(PLAYS).map(([k, p]) => `<button data-k="${k}" class="${k === S.playKey ? 'on' : ''}"><b>${p.name}</b><small>${p.desc}</small></button>`).join('');
-  $('tpls').querySelectorAll('button').forEach(b => b.onclick = () => { S.playKey = b.dataset.k; S.play = buildPlay(b.dataset.k, FORMATS[S.fmt].n, S.pitch.L, S.pitch.Wd); S.sel = S.play.start; stopAnim(); changed(); renderTpls(); });
+  $('tpls').innerHTML = Object.entries(gk() ? PLAYS_GK : PLAYS).map(([k, p]) => `<button data-k="${k}" class="${k === S.playKey ? 'on' : ''}"><b>${p.name}</b><small>${p.desc}</small></button>`).join('');
+  $('tpls').querySelectorAll('button').forEach(b => b.onclick = () => { S.playKey = b.dataset.k; S.play = buildPlay(b.dataset.k, FORMATS[S.fmt].n, S.pitch.L, S.pitch.Wd, S.mode); S.sel = S.play.start; stopAnim(); changed(); renderTpls(); });
 }
 function sel(opts, val, attrs) { return `<select ${attrs}>${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${l}</option>`).join('')}</select>`; }
 const PLAYER_OPTS = () => S.play.att.map(a => [a.id, `${a.id} · ${a.role}`]);
@@ -825,7 +905,7 @@ function setFormat(fmt, L, Wd, gw, off) {
     const kx = np.L / old.L, ky = np.Wd / old.Wd;
     S.play.att.forEach(a => { a.x *= kx; a.y *= ky; a.runs.forEach(r => { r.x *= kx; r.y *= ky; }); }); S.def.line = Math.round(S.def.line * kx);
   } else {
-    S.play = buildPlay(S.playKey, f.n, np.L, np.Wd); S.sel = S.play.start;
+    S.play = buildPlay(S.playKey, f.n, np.L, np.Wd, S.mode); S.sel = S.play.start; S.zone = null;
     const k = S.defKey === 'custom' ? 'midBlock' : S.defKey; S.defKey = k; S.def = presetDef(k);
   }
   stopAnim(); renderFormat(); renderDef(); changed(); resize();
@@ -848,13 +928,13 @@ function showTab(t) { document.querySelectorAll('#tabs button').forEach(b => b.c
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.t));
 
 /* ---------------- animation ---------------- */
-const MSG = { goal: r => `⚽ <b style="color:#2fbf71">GOAL!</b> xG ${r.xg.toFixed(2)}`, saved: r => `🧤 <b style="color:#e8c547">Saved</b> — keeper denies it (xG ${r.xg.toFixed(2)})`, offtarget: r => `<b style="color:#8a93a0">Off target</b> — wide or over (xG ${r.xg.toFixed(2)})`,
+const MSG = { escaped: r => `✅ <b style="color:#2fbf71">Escaped zone 1</b> — player ${r.by} receives at ${r.x.toFixed(0)} m after ${r.t.toFixed(1)} s`, goal: r => `⚽ <b style="color:#2fbf71">GOAL!</b> xG ${r.xg.toFixed(2)}`, saved: r => `🧤 <b style="color:#e8c547">Saved</b> — keeper denies it (xG ${r.xg.toFixed(2)})`, offtarget: r => `<b style="color:#8a93a0">Off target</b> — wide or over (xG ${r.xg.toFixed(2)})`,
   blocked: () => `<b style="color:#f0883e">Shot blocked</b> by a defender`, intercepted: (r, s) => `<b style="color:#e5534b">Pass ${r.stage + 1} intercepted</b> ${r.gk ? 'by the keeper' : 'by a defender'}`, tackled: (r, s) => `<b style="color:#e5534b">Tackled</b> — player ${s.steps[r.stage] ? s.steps[r.stage].from : ''} lost the ball`,
   offside: r => `🚩 <b style="color:#a371f7">Offside</b> — runner (${r.by}) was ahead of the last defender when the pass was played`, out: () => `<b style="color:#5b7a99">Pass ran out of play</b>`, lostAerial: r => `<b style="color:#c9894f">Lost the aerial duel</b> ${r.gk ? '— keeper claimed it' : ''}`,
   noshot: () => 'Play finished without a shot', timeout: () => 'Attack stalled and timed out' };
 let raf = 0;
 function startAnim(def, seed) {
-  stopAnim(); const s = Sim.createSim(S.play, def || S.def, seed || (Math.random() * 1e9) | 0, { record: true, lvlA: S.lvlA, lvlD: S.lvlD, pitch: S.pitch });
+  stopAnim(); const s = Sim.createSim(S.play, def || S.def, seed || (Math.random() * 1e9) | 0, { record: true, lvlA: S.lvlA, lvlD: S.lvlD, pitch: simPitch() });
   S.anim = { sim: s, acc: 0, last: performance.now(), seed: seed, def: def || S.def }; $('banner').innerHTML = 'Simulating…';
   const loop = now => {
     const a = S.anim; if (!a) return; const sp = 1; a.acc += Math.min(.1, (now - a.last) / 1000) * sp; a.last = now;
@@ -872,7 +952,7 @@ $('btnWatch').onclick = () => startAnim();
 function runAnalysis() {
   if (S.running) return; stopAnim(); S.running = true; $('btnRun').disabled = true; showTab('ana');
   const jobs = [{ key: 'current', def: clone(S.def), n: 400 }, ...Object.keys(DEFENCES).map(k => ({ key: k, def: presetDef(k), n: 150 }))];
-  const total = jobs.reduce((a, j) => a + j.n, 0), res = {}, seed0 = (Math.random() * 1e9) | 0, opts = { lvlA: clone(S.lvlA), lvlD: clone(S.lvlD), pitch: clone(S.pitch) }, play = clone(S.play); let ji = 0, done = 0;
+  const total = jobs.reduce((a, j) => a + j.n, 0), res = {}, seed0 = (Math.random() * 1e9) | 0, opts = { lvlA: clone(S.lvlA), lvlD: clone(S.lvlD), pitch: clone(simPitch()) }, play = clone(S.play); let ji = 0, done = 0;
   $('p-ana').innerHTML = '<h3>Simulating…</h3><div class="prog"><div id="pg"></div></div><div class="note" id="pgt"></div>';
   const chunk = () => {
     const j = jobs[ji], arr = res[j.key] || (res[j.key] = []), t0 = performance.now();
@@ -921,10 +1001,75 @@ function insights(a, table, steps, np) {
   if (!cons.length) cons.push('No major weaknesses found against this defence.');
   return { pros, cons, tips: tips.slice(0, 4) };
 }
+function insightsGK(a, table, steps) {
+  const pros = [], cons = [], tips = [], c = k => a.rate(k), n = a.n;
+  const worstStage = steps.map((st, i) => { const o = a.byStage[i] || {}; let t = 0, top = null, tv = 0; for (const k of LOST) { const v = (o[k] || 0) / n; t += v; if (v > tv) { tv = v; top = k; } } return { i, st, t, top }; }).sort((p, q) => q.t - p.t)[0];
+  const byE = table.slice().sort((p, q) => q.agg.escRate - p.agg.escRate), best = byE[0], worst = byE[byE.length - 1];
+  if (a.escRate >= .8) pros.push(`Gets out of zone 1 with possession in <b>${pct(a.escRate)}</b> of attempts.`);
+  else if (a.escRate >= .6) pros.push(`Gets out cleanly in ${pct(a.escRate)} of attempts.`);
+  if (a.lostZ1Rate <= .05) pros.push(`Very safe: only <b>${pct(a.lostZ1Rate)}</b> of attempts are lost inside zone 1.`);
+  if (a.escRate > .3 && a.avgEscT < 4.5) pros.push(`Quick: the ball is out of zone 1 in about ${a.avgEscT.toFixed(1)} s.`);
+  if (best.agg.escRate - worst.agg.escRate < .15) pros.push('Holds up against every kind of press — little difference between the shapes tested.');
+  else pros.push(`Best against the <b>${best.name.toLowerCase()}</b> (${pct(best.agg.escRate)} escape).`);
+  if (a.escRate < .6) cons.push(`Only escapes zone 1 in <b>${pct(a.escRate)}</b> of attempts against this defence.`);
+  if (a.lostZ1Rate >= .15) cons.push(`Loses the ball <b>inside zone 1</b> ${pct(a.lostZ1Rate)} of the time — the worst place to lose it (danger score ${a.riskPerRun.toFixed(2)} goals per attempt).`);
+  else if (a.riskPerRun >= .04) cons.push(`Turnovers are costly: about ${a.riskPerRun.toFixed(2)} opponent goals per attempt from the spots where it is lost.`);
+  if (a.lostRate - a.lostZ1Rate >= .15) cons.push(`${pct(a.lostRate - a.lostZ1Rate)} of attempts are lost after leaving zone 1 — the kick travels but possession doesn't stick.`);
+  if (worstStage && worstStage.t >= .15) {
+    const st = worstStage.st, lb = st.kind === 'pass' ? `pass ${worstStage.i + 1} (${lab(st.from)}→${lab(st.to)}, ${st.type})` : 'the shot';
+    cons.push(`Weak link is <b>${lb}</b>: dies there ${pct(worstStage.t)} of the time, mostly ${{ intercepted: 'intercepted', tackled: 'lost to a tackle', out: 'out of play', lostAerial: 'lost in the air', offside: 'offside' }[worstStage.top] || 'lost'}.`);
+    if (worstStage.top === 'tackled') tips.push('Receiver is closed down fast: add a closer support option, or time the pass earlier / skip a link.');
+    if (worstStage.top === 'intercepted') tips.push('Pass is read: change the angle, add a decoy run to pull the marker away, or play it to feet further from the nearest presser.');
+    if (worstStage.top === 'lostAerial') tips.push('Aerial duel is costly: bring a second runner for the knock-down, or keep it on the ground.');
+  }
+  if (c('lostAerial') >= .15) tips.push('Long kicks are being lost in the air. Aim at the target man’s strong side and send midfielders in for the second ball.');
+  if (c('tackled') >= .15) tips.push('Too many tackles on the receiver: drop a player short as the first option so the keeper can switch quickly.');
+  if (worst.agg.escRate < a.escRate - .2) cons.push(`Struggles against the <b>${worst.name.toLowerCase()}</b>: only ${pct(worst.agg.escRate)} escape, ${pct(worst.agg.lostZ1Rate)} lost in zone 1.`);
+  if (a.escRate < .6 && a.lostZ1Rate >= .15) tips.push('Against a hard press, a long kick to the target man or the far winger usually carries less risk than playing short.');
+  if (!pros.length) pros.push('No standout strengths against this defence yet.');
+  if (!cons.length) cons.push('No major weaknesses found against this defence.');
+  return { pros, cons, tips: tips.slice(0, 4) };
+}
+function renderAnaGK() {
+  const el = $('p-ana'), a = S.mc.agg, steps = Sim.sanitizeSteps(S.mc.play), n = a.n, ins = insightsGK(a, S.table, steps);
+  const vc = a.escRate >= .75 && a.lostZ1Rate < .1 ? ['v-good', 'Reliable way out of zone 1'] : a.escRate >= .5 && a.riskPerRun < .05 ? ['v-mid', 'Works, but the press can hurt it'] : ['v-bad', 'Too risky — you lose it too often'];
+  const defName = S.defKey === 'custom' ? 'your custom defence' : DEFENCES[S.defKey].name.toLowerCase();
+  const stack = Object.keys(OUT).filter(k => a.cnt[k]).map(k => `<div style="width:${a.cnt[k] / n * 100}%;background:${OUT[k][1]}" title="${OUT[k][0]} ${pct(a.cnt[k] / n)}"></div>`).join('');
+  const key = Object.keys(OUT).filter(k => a.cnt[k]).map(k => `<span><i style="background:${OUT[k][1]}"></i>${OUT[k][0]} ${pct(a.cnt[k] / n)}</span>`).join('');
+  const stages = steps.map((st, i) => { const o = a.byStage[i] || {}, parts = Object.keys(o).filter(k => LOST.includes(k)).sort((p, q) => o[q] - o[p]).map(k => `${OUT[k][0].toLowerCase()} ${pct(o[k] / n)}`);
+    const tot = LOST.reduce((x, k) => x + (o[k] || 0), 0) / n, name = st.kind === 'shot' ? 'Shot' : `Pass ${i + 1}: ${lab(st.from)} → ${lab(st.to)} · ${st.type}`;
+    return `<div class="stage"><div class="h"><span>${name}</span><b style="color:${tot > .2 ? '#ff8b84' : 'var(--mu)'}">${tot ? pct(tot) + ' lost' : 'clean'}</b></div><div style="height:5px;background:#111;border-radius:3px;overflow:hidden"><div style="width:${tot * 100}%;height:100%;background:#e5534b"></div></div><div style="color:var(--mu);font-size:12px">${parts.join(' · ') || '—'}</div></div>`; }).join('');
+  const bestE = Math.max(...S.table.map(r => r.agg.escRate)), worstE = Math.min(...S.table.map(r => r.agg.escRate));
+  const rows = S.table.map(r => `<tr class="cl" data-k="${r.key}" title="Watch one attempt against this defence"><td>${r.name} ▶</td><td class="${r.agg.escRate === bestE ? 'best' : r.agg.escRate === worstE ? 'worst' : ''}">${pct(r.agg.escRate)}</td><td>${pct(r.agg.lostZ1Rate)}</td><td>${r.agg.riskPerRun.toFixed(2)}</td></tr>`).join('');
+  el.innerHTML = `<div class="verdict ${vc[0]}">${vc[1]}<div style="font-weight:400;font-size:12.5px;opacity:.85">${n} goal kicks vs ${defName} · ${S.fmt} on ${S.pitch.L}×${S.pitch.Wd} m · zone 1 = first ${zoneX()} m · ${S.lvlA.age} ${TIER_LABEL[S.lvlA.tier]} ${S.lvlA.gender} vs ${S.lvlD.age} ${TIER_LABEL[S.lvlD.tier]} ${S.lvlD.gender}</div></div>
+  <div class="kpis"><div class="kpi"><b>${pct(a.escRate)}</b><span>Escaped zone 1</span></div><div class="kpi"><b>${pct(a.lostZ1Rate)}</b><span>Lost in zone 1</span></div><div class="kpi"><b>${pct(a.lostRate)}</b><span>Ball lost (any)</span></div><div class="kpi"><b>${a.riskPerRun.toFixed(2)}</b><span>Danger / attempt</span></div><div class="kpi"><b>${a.escRate ? a.avgEscT.toFixed(1) + 's' : '—'}</b><span>Time to escape</span></div><div class="kpi"><b>${a.escRate ? a.avgEscX.toFixed(0) + ' m' : '—'}</b><span>Avg. receive point</span></div></div>
+  <h3>Outcomes</h3><div class="stack">${stack}</div><div class="key">${key}</div>
+  <h3>✅ Pros</h3><ul class="pc pros">${ins.pros.map(x => `<li>${x}</li>`).join('')}</ul>
+  <h3>⚠️ Cons</h3><ul class="pc cons">${ins.cons.map(x => `<li>${x}</li>`).join('')}</ul>
+  ${ins.tips.length ? `<h3>💡 Try this</h3><ul class="pc tips">${ins.tips.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
+  <h3>Where it breaks down</h3>${stages}
+  <h3>Against every press</h3><table><tr><th>Defence</th><th>Escape</th><th>Lost in Z1</th><th>Danger</th></tr>${rows}</table>
+  <p class="note">Danger = expected goals the opponent would get from where you lost the ball (a rough model). Red dots on the pitch = where possession was lost; faint green = where the ball reached safety. Use the <b>Play</b> tab to try other routines or drag players to build your own.</p>`;
+  el.querySelectorAll('tr.cl').forEach(tr => tr.onclick = () => startAnim(presetDef(tr.dataset.k)));
+}
+function setMode(m) {
+  if (S.mode === m) return; stopAnim(); S.mode = m; S.mc = null; S.table = null; S.prev = null;
+  const f = FORMATS[S.fmt]; S.playKey = m === 'goalkick' ? 'shortWide' : 'through';
+  S.play = buildPlay(S.playKey, f.n, S.pitch.L, S.pitch.Wd, m); S.sel = S.play.start; S.zone = null;
+  const dk = m === 'goalkick' ? 'highPress' : 'midBlock'; S.defKey = dk; S.def = presetDef(dk);
+  $('mAtk').classList.toggle('act', m === 'attack'); $('mGk').classList.toggle('act', m === 'goalkick'); $('gkBox').style.display = m === 'goalkick' ? '' : 'none';
+  $('zoneIn').value = zoneX(); $('btnRun').textContent = m === 'goalkick' ? 'Run 400 goal kicks' : 'Run 400 simulations';
+  document.querySelector('header .sub').textContent = m === 'goalkick' ? 'Test different ways to restart from a goal kick and get the ball out of zone 1 against a pressing opponent — with the risks and rewards worked out for you.' : 'Design an attacking play, then stress-test it against an AI defence — hundreds of simulated attempts, with the pros and cons worked out for you.';
+  $('banner').innerHTML = m === 'goalkick' ? '<span style="color:var(--mu)">Goal kick mode: the keeper (GK) starts with the ball. Pick a routine on the right, tweak it, then <b style="font-size:inherit">Watch</b> or run the simulations. The Defence tab sets how hard they press.</span>' : '';
+  renderTpls(); renderPlayPanel(); renderDef(); renderAna(); changed();
+}
+$('mAtk').onclick = () => setMode('attack'); $('mGk').onclick = () => setMode('goalkick');
+$('zoneIn').onchange = e => { S.zone = Math.max(5, Math.min(S.pitch.L - 10, +e.target.value || S.pitch.L / 3)); S.mc = null; changed(); renderAna(); };
 function renderAna() {
   const el = $('p-ana');
   if (S.running) return;
   if (!S.mc) { el.innerHTML = '<div class="empty">Run the simulations to see how this play performs.</div>'; return; }
+  if (S.mc.play.mode === 'goalkick') return renderAnaGK();
   const a = S.mc.agg, steps = Sim.sanitizeSteps(S.mc.play), n = a.n, ins = insights(a, S.table, steps, S.mc.play.att.length);
   const vc = a.xgPerRun >= .09 && a.lostRate < .5 ? ['v-good', 'Strong play against this defence'] : a.xgPerRun >= .04 ? ['v-mid', 'Promising but fragile'] : ['v-bad', 'Struggles — needs rework'];
   const defName = S.defKey === 'custom' ? 'your custom defence' : DEFENCES[S.defKey].name.toLowerCase();
