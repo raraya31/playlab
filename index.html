@@ -115,6 +115,10 @@ tr.cl{cursor:pointer}tr.cl:hover{background:#1c2633}
   <div class="card">
     <div class="tabs" id="tabs"><button data-t="play" class="act">Play</button><button data-t="def">Defence</button><button data-t="lvl">Level &amp; pitch</button><button data-t="ana">Analysis</button></div>
     <div class="pane act" id="p-play">
+      <h3>My plays</h3>
+      <div style="display:flex;gap:6px"><input id="saveName" placeholder="Name this play…" maxlength="60" style="flex:1;min-width:0"><button id="saveBtn" class="pri">💾 Save</button></div>
+      <div id="saves"></div>
+      <div class="note"><button id="expBtn" title="Download all your saved plays as a file">⬇ Export</button> <button id="impBtn" title="Load plays from an exported file">⬆ Import</button><input type="file" id="impFile" accept=".json,application/json" hidden> Saved in this browser only — export to back up or share with another coach.</div>
       <h3>Formations</h3><div class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Your team <select id="ourForm"></select> vs opponent <select id="oppForm"></select></div><div class="note">Changing your formation re-lays your players (the routine's pass sequence is kept) and numbers them by position. Opponent formation is also in the Defence tab.</div><div id="gkBox" style="display:none"><h3>Zone 1</h3><div class="note">Success = a teammate (not the keeper) receives the ball beyond the escape line. Zone 1 ends at <input id="zoneIn" type="number" min="5" max="80" step="1" style="width:60px"> m from your goal line. Opponents must stay outside your penalty area until the kick.</div></div>
       <h3>Starter plays</h3><div class="tpl" id="tpls"></div>
       <h3>Ball starts with</h3><div><select id="startSel" class="sel"></select></div>
@@ -1109,14 +1113,65 @@ function renderAnaGK() {
   <p class="note">Danger = expected goals the opponent would get from where you lost the ball (a rough model). Red dots on the pitch = where possession was lost; faint green = where the ball reached safety. Use the <b>Play</b> tab to try other routines or drag players to build your own.</p>`;
   el.querySelectorAll('tr.cl').forEach(tr => tr.onclick = () => startAnim(presetDef(tr.dataset.k)));
 }
+/* ---------------- save / load ---------------- */
+const SK = 'playlab.saves.v1'; let memSaves = [];
+const readSaves = () => { try { return JSON.parse(localStorage.getItem(SK) || '[]'); } catch (e) { return memSaves; } };
+const writeSaves = a => { memSaves = a; try { localStorage.setItem(SK, JSON.stringify(a)); return true; } catch (e) { return false; } };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function snapshot(name) {
+  return { v: 1, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, savedAt: Date.now(), mode: S.mode, fmt: S.fmt, pitch: clone(S.pitch), zone: S.zone, playKey: S.playKey, ourForm: S.ourForm,
+    play: clone(S.play), def: clone(S.def), defKey: S.defKey, lvlA: clone(S.lvlA), lvlD: clone(S.lvlD) };
+}
+function modeChrome(m) {
+  $('mAtk').classList.toggle('act', m === 'attack'); $('mGk').classList.toggle('act', m === 'goalkick'); $('gkBox').style.display = m === 'goalkick' ? '' : 'none';
+  $('zoneIn').value = zoneX(); $('btnRun').textContent = m === 'goalkick' ? 'Run 400 goal kicks' : 'Run 400 simulations';
+  document.querySelector('header .sub').textContent = m === 'goalkick' ? 'Test different ways to restart from a goal kick and get the ball out of zone 1 against a pressing opponent — with the risks and rewards worked out for you.' : 'Design an attacking play, then stress-test it against an AI defence — hundreds of simulated attempts, with the pros and cons worked out for you.';
+}
+function validSnap(o) { return o && o.play && Array.isArray(o.play.att) && o.play.att.length && Array.isArray(o.play.steps) && FORMATS[o.fmt] && o.def && o.def.formation && Sim.FORMATIONS[o.def.formation] && o.lvlA && o.lvlD && o.pitch; }
+function loadSnap(o) {
+  if (!validSnap(o)) { $('banner').innerHTML = '<span style="color:#ff8b84">That save looks damaged and could not be loaded.</span>'; return; }
+  stopAnim(); S.mode = o.mode === 'goalkick' ? 'goalkick' : 'attack'; S.fmt = o.fmt; S.pitch = Object.assign({}, FORMATS[o.fmt], o.pitch); W = S.pitch.L; H = S.pitch.Wd; GY = H / 2;
+  S.zone = o.zone != null ? o.zone : null; S.playKey = o.playKey; S.ourForm = o.ourForm; S.play = clone(o.play); S.def = clone(o.def); S.defKey = o.defKey || 'custom'; S.lvlA = clone(o.lvlA); S.lvlD = clone(o.lvlD);
+  S.sel = S.play.start; S.mc = null; S.table = null; S.prev = null;
+  modeChrome(S.mode); renderFormat(); renderLvl(); renderTpls(); renderPlayPanel(); renderDef(); renderAna(); changed(); resize();
+  $('banner').innerHTML = `<span style="color:var(--mu)">Loaded <b style="font-size:inherit">${esc(o.name)}</b>. Hit <b style="font-size:inherit">Watch</b> or run the simulations.</span>`;
+}
+function renderSaves() {
+  const a = readSaves().slice().sort((p, q) => q.savedAt - p.savedAt);
+  $('saves').innerHTML = a.length ? a.map(o => `<div class="step" data-id="${o.id}"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(o.name)}"><b>${esc(o.name)}</b> <small style="color:var(--mu)">${o.mode === 'goalkick' ? 'goal kick' : 'attack'} · ${esc(o.fmt)}${o.ourForm ? ' · ' + esc(o.ourForm) : ''}</small></span><button data-a="load">Load</button><button class="x" data-a="del" title="Delete">✕</button></div>`).join('') : '<div class="note">No saved plays yet. Name your play above and press Save.</div>';
+}
+$('saves').onclick = e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return; const id = b.closest('[data-id]').dataset.id, a = readSaves(), o = a.find(x => x.id === id); if (!o) return;
+  if (b.dataset.a === 'load') loadSnap(o); else { writeSaves(a.filter(x => x.id !== id)); renderSaves(); }
+};
+$('saveBtn').onclick = () => {
+  const name = ($('saveName').value || '').trim() || `${S.play.name || 'My play'} (${S.mode === 'goalkick' ? 'goal kick' : 'attack'}, ${S.fmt})`;
+  const a = readSaves(), snap = snapshot(name), i = a.findIndex(x => x.name === name); if (i >= 0) { snap.id = a[i].id; a[i] = snap; } else a.push(snap);
+  const ok = writeSaves(a); renderSaves(); $('saveName').value = '';
+  $('banner').innerHTML = ok ? `<span style="color:var(--mu)">${i >= 0 ? 'Updated' : 'Saved'} <b style="font-size:inherit">${esc(name)}</b> in this browser.</span>` : '<span style="color:#ff8b84">This browser blocked saving. Use Export to keep your plays as a file.</span>';
+};
+$('saveName').onkeydown = e => { if (e.key === 'Enter') $('saveBtn').click(); };
+$('expBtn').onclick = () => {
+  const a = readSaves(); const data = { app: 'playlab', v: 1, saves: a.length ? a : [snapshot(S.play.name || 'My play')] };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' })), l = document.createElement('a'); l.href = url; l.download = 'playlab-plays.json'; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+};
+$('impBtn').onclick = () => $('impFile').click();
+$('impFile').onchange = e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return; const r = new FileReader();
+  r.onload = () => {
+    let list; try { const d = JSON.parse(r.result); list = Array.isArray(d.saves) ? d.saves : validSnap(d) ? [d] : []; } catch (err) { list = []; }
+    list = list.filter(validSnap); if (!list.length) { $('banner').innerHTML = '<span style="color:#ff8b84">No valid plays found in that file.</span>'; return; }
+    const a = readSaves(); let added = 0; for (const o of list) { o.id = o.id || Date.now().toString(36); const i = a.findIndex(x => x.id === o.id || x.name === o.name); if (i >= 0) a[i] = o; else { a.push(o); added++; } }
+    writeSaves(a); renderSaves(); loadSnap(list[0]); $('banner').innerHTML += ` <span style="color:var(--mu)">(${list.length} play${list.length > 1 ? 's' : ''} imported)</span>`;
+  };
+  r.readAsText(f);
+};
 function setMode(m) {
   if (S.mode === m) return; stopAnim(); S.mode = m; S.ourForm = null; S.mc = null; S.table = null; S.prev = null;
   S.playKey = m === 'goalkick' ? 'shortWide' : 'through';
   S.play = makePlay(S.playKey); S.sel = S.play.start; S.zone = null;
   const dk = m === 'goalkick' ? 'highPress' : 'midBlock'; S.defKey = dk; S.def = presetDef(dk); renderGKForm();
-  $('mAtk').classList.toggle('act', m === 'attack'); $('mGk').classList.toggle('act', m === 'goalkick'); $('gkBox').style.display = m === 'goalkick' ? '' : 'none';
-  $('zoneIn').value = zoneX(); $('btnRun').textContent = m === 'goalkick' ? 'Run 400 goal kicks' : 'Run 400 simulations';
-  document.querySelector('header .sub').textContent = m === 'goalkick' ? 'Test different ways to restart from a goal kick and get the ball out of zone 1 against a pressing opponent — with the risks and rewards worked out for you.' : 'Design an attacking play, then stress-test it against an AI defence — hundreds of simulated attempts, with the pros and cons worked out for you.';
+  modeChrome(m);
   $('banner').innerHTML = m === 'goalkick' ? '<span style="color:var(--mu)">Goal kick mode: the keeper (GK) starts with the ball. Pick a routine on the right, tweak it, then <b style="font-size:inherit">Watch</b> or run the simulations. The Defence tab sets how hard they press.</span>' : '';
   renderTpls(); renderPlayPanel(); renderDef(); renderAna(); changed();
 }
@@ -1153,7 +1208,7 @@ function renderAna() {
 
 /* ---------------- init ---------------- */
 S.ourForm = defForm(FORMATS[S.fmt].n); S.play = makePlay(S.playKey); S.sel = S.play.start;
-renderTpls(); renderPlayPanel(); renderDef(); renderLvl(); renderFormat(); setTool('move');
+renderTpls(); renderPlayPanel(); renderDef(); renderLvl(); renderFormat(); renderSaves(); setTool('move');
 requestAnimationFrame(resize);
 })();
 
