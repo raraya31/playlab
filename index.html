@@ -88,7 +88,7 @@ tr.cl{cursor:pointer}tr.cl:hover{background:#1c2633}
 <header>
   <h1>⚽ Play Lab</h1>
   <div class="sub">Design an attacking play, then stress-test it against an AI defence — hundreds of simulated attempts, with the pros and cons worked out for you.</div>
-  <span class="tabs" style="margin:0;display:inline-flex;gap:4px"><button id="mAtk" class="act">Attack play</button><button id="mGk">Goal kick</button></span>
+  <span class="tabs" style="margin:0;display:inline-flex;gap:4px"><button id="mAtk" class="act">Attack play</button><button id="mGk">Goal kick</button><button id="mCk">Corner</button></span>
   <button id="btnWatch">▶ Watch one attempt</button>
   <button id="btnRun" class="pri">Run 400 simulations</button>
 </header>
@@ -119,7 +119,7 @@ tr.cl{cursor:pointer}tr.cl:hover{background:#1c2633}
       <div style="display:flex;gap:6px"><input id="saveName" placeholder="Name this play…" maxlength="60" style="flex:1;min-width:0"><button id="saveBtn" class="pri">💾 Save</button></div>
       <div id="saves"></div>
       <div class="note"><button id="expBtn" title="Download all your saved plays as a file">⬇ Export</button> <button id="impBtn" title="Load plays from an exported file">⬆ Import</button><input type="file" id="impFile" accept=".json,application/json" hidden> Saved in this browser only — export to back up or share with another coach.</div>
-      <h3>Formations</h3><div class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Your team <select id="ourForm"></select> vs opponent <select id="oppForm"></select></div><div class="note">Changing your formation re-lays your players (the routine's pass sequence is kept) and numbers them by position. Opponent formation is also in the Defence tab.</div><div id="gkBox" style="display:none"><h3>Zone 1</h3><div class="note">Success = a teammate (not the keeper) receives the ball beyond the escape line. Zone 1 ends at <input id="zoneIn" type="number" min="5" max="80" step="1" style="width:60px"> m from your goal line. Opponents must stay outside your penalty area until the kick.</div></div>
+      <div id="fmBox"><h3>Formations</h3><div class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Your team <select id="ourForm"></select> vs opponent <select id="oppForm"></select></div><div class="note">Changing your formation re-lays your players (the routine's pass sequence is kept) and numbers them by position. Opponent formation is also in the Defence tab.</div></div><div id="gkBox" style="display:none"><h3>Zone 1</h3><div class="note">Success = a teammate (not the keeper) receives the ball beyond the escape line. Zone 1 ends at <input id="zoneIn" type="number" min="5" max="80" step="1" style="width:60px"> m from your goal line. Opponents must stay outside your penalty area until the kick.</div></div>
       <h3>Starter plays</h3><div class="tpl" id="tpls"></div>
       <h3>Ball starts with</h3><div><select id="startSel" class="sel"></select></div>
       <h3>Pass sequence</h3><div id="steps"></div>
@@ -128,9 +128,9 @@ tr.cl{cursor:pointer}tr.cl:hover{background:#1c2633}
     </div>
     <div class="pane" id="p-def">
       <h3>Opponent shape</h3><div class="chips" id="defPresets"></div>
-      <h3>Formation</h3><select id="formSel"></select>
+      <h3 id="formH">Formation</h3><select id="formSel"></select>
       <h3>Behaviour</h3><div id="sliders"></div>
-      <label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="trap"> Offside trap (back line steps up when a pass is played)</label>
+      <label id="trapL" style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="trap"> Offside trap (back line steps up when a pass is played)</label>
       <p class="note">Faint red dots on the pitch show where this defence sets up before the play starts.</p>
     </div>
     <div class="pane" id="p-lvl">
@@ -198,6 +198,10 @@ const DEFENCES = {
   lowBlock:    { name: 'Low block',    fm: { 7: '3-2-1', 9: '3-4-1' }, formation: '5-4-1', line: 22, press: .2,  compact: .85, marking: .3,  aggr: .4,  trap: false },
   manMark:     { name: 'Man-marking',  fm: { 7: '2-3-1', 9: '2-4-2' }, formation: '4-4-2', line: 36, press: .6,  compact: .3,  marking: .95, aggr: .7,  trap: false },
   fullPress:   { name: 'Full press (man-to-man)', fm: { 7: '2-3-1', 9: '3-3-2' }, formation: '4-3-3', line: 74, press: 1, compact: .3, marking: .95, aggr: .9, trap: false },
+  cornerZonal: { name: 'Zonal (6-yard line)', corner: true, fm: { 7: '2-3-1', 9: '3-3-2' }, formation: '4-4-2', line: 14, press: .3, compact: .9, marking: 0,  aggr: .5, trap: false, posts: 2, stay: 0 },
+  cornerMix:   { name: 'Mixed (zonal + man)', corner: true, fm: { 7: '2-3-1', 9: '3-3-2' }, formation: '4-4-2', line: 14, press: .3, compact: .9, marking: .5, aggr: .5, trap: false, posts: 2, stay: 0 },
+  cornerMan:   { name: 'Man-to-man', corner: true, fm: { 7: '2-3-1', 9: '3-3-2' }, formation: '4-4-2', line: 14, press: .3, compact: .9, marking: 1,  aggr: .6, trap: false, posts: 2, stay: 0 },
+  cornerLeave: { name: 'Mixed, 2 left up', corner: true, fm: { 7: '2-3-1', 9: '3-3-2' }, formation: '4-4-2', line: 14, press: .3, compact: .9, marking: .5, aggr: .5, trap: false, posts: 2, stay: 2 },
   offsideTrap: { name: 'Offside trap', fm: { 7: '2-3-1', 9: '3-3-2' }, formation: '4-4-2', line: 44, press: .45, compact: .7,  marking: .1,  aggr: .5,  trap: true  },
 };
 
@@ -247,7 +251,7 @@ function createSim(play, def, seed, opts) {
   const nn = opts.noNoise ? 0 : 1;
   const s = { pitch, lA: levelMods(opts.lvlA), lD: levelMods(opts.lvlD), rng, gauss, def, t: 0, A: [], D: [], steps: sanitizeSteps(play), stepIdx: 0, passes: 0, passTimes: [0],
               done: false, res: null, events: [], trail: [], holdTimer: 0.3, xg: 0, shot: null, record: !!opts.record,
-              gkMode: play.mode === 'goalkick', live: false, zoneX: pitch.zone || W / 3, boxD: pitch.box ? pitch.box[0] : 16.5 * KX, boxW: pitch.box ? pitch.box[1] : 40.32 * KY };
+              gkMode: play.mode === 'goalkick', cornerMode: play.mode === 'corner', live: false, zoneX: pitch.zone || W / 3, boxD: pitch.box ? pitch.box[0] : 16.5 * KX, boxW: pitch.box ? pitch.box[1] : 40.32 * KY };
   for (const a of play.att) {
     s.A.push({ isGK: a.role === 'GK', x: a.x + gauss() * .4 * nn, y: a.y + gauss() * .4 * nn, vx: 0, vy: 0, speed: (a.role === 'GK' ? 6.6 : 8.5 + gauss() * .3 * nn) * s.lA.spd, id: a.id,
                runs: a.runs.map(r => ({ x: r.x, y: r.y, after: r.after | 0, delay: r.delay || 0 })), wp: 0 });
@@ -256,7 +260,7 @@ function createSim(play, def, seed, opts) {
     s.D.push({ x: 60, y: 34, vx: 0, vy: 0, speed: (8.0 + gauss() * .35 * nn) * s.lD.spd, react: (0.12 + rng() * 0.18 * nn) * s.lD.react, nextDec: 0, tx: 60, ty: 34, r, v, id: i, gk: false, role: 'shape', urgent: false });
   });
   s.D.push({ x: W - 3 * KX, y: GY, vx: 0, vy: 0, speed: (6.4 + gauss() * .3 * nn) * s.lD.spd, react: (0.18 + rng() * 0.1 * nn) * s.lD.react, nextDec: 0, tx: W - 3 * KX, ty: GY, gk: true, id: 99, role: 'gk', urgent: false });
-  const h = s.A[play.start - 1];
+  const h = s.A[play.start - 1]; s.taker = h;
   s.ball = { x: h.x + .4, y: h.y, vx: 0, vy: 0, mode: 'held', holder: h, to: null, z: 0 };
   if (s.steps[0]) s.holdTimer = s.steps[0].hold;
   const tg = computeTargets(s, true);
@@ -271,6 +275,7 @@ function previewDefence(play, def, pitch) {
 
 /* ---------- defensive brain ---------- */
 function computeTargets(s, shapeOnly) {
+  if (s.cornerMode && s.passes <= 1 && s.ball.mode !== 'shot' && s.ball.mode !== 'ground') return cornerTargets(s);
   const b = s.ball, dp = s.def, D = s.D, A = s.A, nOut = D.length - 1;
   const out = new Array(D.length);
   const base = W - dp.line;
@@ -378,6 +383,38 @@ function computeTargets(s, shapeOnly) {
   return out;
 }
 
+/* ---------- set-piece defence for corners: keeper, post men, man-markers on the most dangerous attackers, zonal cover for the rest ---------- */
+function cornerTargets(s) {
+  const b = s.ball, dp = s.def, D = s.D, A = s.A, nOut = D.length - 1, out = new Array(D.length);
+  const posts = dp.posts == null ? 2 : dp.posts, stay = Math.min(dp.stay | 0, Math.max(0, nOut - 4));
+  const nearY = b.y < GY ? GY - GW / 2 + 0.4 : GY + GW / 2 - 0.4, farY = 2 * GY - nearY;
+  const free = new Set(); for (let i = 0; i < nOut; i++) free.add(i);
+  out[nOut] = { x: W - 1.2, y: clamp(GY + (b.y - GY) * 0.12, GY - GW / 2 + 0.5, GY + GW / 2 - 0.5), role: 'gk', urgent: false };
+  const byForward = Array.from(free).sort((p, q) => D[q].r - D[p].r);   /* players left up the pitch for the counter */
+  for (let k = 0; k < stay; k++) { const i = byForward[k]; out[i] = { x: W - 42 * KX, y: GY + (k % 2 ? 9 : -9) * KY, role: 'stay', urgent: false }; free.delete(i); }
+  const near = (i, p) => hyp(D[i].x - p.x, D[i].y - p.y), pick = p => { let bi = -1, bd = 1e9; for (const i of free) { const d = near(i, p); if (d < bd) { bd = d; bi = i; } } return bi; };
+  for (const p of [{ x: W - 0.7, y: nearY }, { x: W - 0.7, y: farY }].slice(0, posts)) { const i = pick(p); if (i >= 0) { out[i] = { x: p.x, y: p.y, role: 'post', urgent: false }; free.delete(i); } }
+  const thr = A.filter(a => a !== s.taker && a.x > W - 28 * KX && Math.abs(a.y - GY) < 26 * KY).sort((p, q) => hyp(W - p.x, GY - p.y) - hyp(W - q.x, GY - q.y));
+  const nMan = Math.min(thr.length, Math.round(dp.marking * free.size));
+  for (let k = 0; k < nMan; k++) {
+    const a = thr[k], i = pick(a); if (i < 0) break; const gx = W - a.x, gy = GY - a.y, g = hyp(gx, gy) || 1;
+    out[i] = { x: a.x + gx / g * 1.0, y: a.y + gy / g * 1.0, role: 'mark', urgent: true }; free.delete(i);
+  }
+  const nz = free.size, slots = [], m = nz >= 3 ? nz - 1 : nz;
+  if (nz >= 3) slots.push({ x: W - 15 * KX, y: GY });
+  for (let j = 0; j < m; j++) slots.push({ x: W - (5.5 + (j % 2) * 2) * KX, y: m === 1 ? GY : GY + (j / (m - 1) - 0.5) * 20 * KY });
+  for (const sl of slots) { const i = pick(sl); if (i >= 0) { out[i] = { x: sl.x, y: sl.y, role: 'shape', urgent: false }; free.delete(i); } }
+  const live = new Set(); for (let i = 0; i < nOut; i++) if (out[i] && out[i].role !== 'stay') live.add(i);
+  if (b.mode === 'air') {
+    const lx = b.air.x1, ly = b.air.y1, ord = Array.from(live).map(i => ({ i, d: hyp(D[i].x - lx, D[i].y - ly) })).sort((p, q) => p.d - q.d);
+    for (const o of ord.slice(0, 2)) out[o.i] = { x: lx, y: ly, role: 'contest', urgent: true };
+    if (lx > W - 12 * KX && Math.abs(ly - GY) < 12 * KY) out[nOut] = { x: lx, y: ly, role: 'claim', urgent: true };
+  } else if (s.live && (b.mode === 'held' || b.mode === 'loose')) {
+    const ord = Array.from(live).map(i => ({ i, d: hyp(D[i].x - b.x, D[i].y - b.y) })).sort((p, q) => p.d - q.d);
+    for (const o of ord.slice(0, 2)) out[o.i] = { x: b.x, y: b.y, role: 'press', urgent: true };
+  }
+  return out;
+}
 /* where will attacker R be in T seconds if they carry on with their runs */
 function predict(s, R, T) {
   const q = { x: R.x, y: R.y, vx: R.vx, vy: R.vy }; let wp = R.wp;
@@ -411,9 +448,9 @@ function doPass(s, st) {
   const b = s.ball, P = b.holder, R = s.A[st.to - 1], nOut = s.D.length - 1, type = st.type;
   const pr = pressure(s, P), L = s.lA;
   let line = -1; for (let i = 0; i < nOut; i++) line = Math.max(line, s.D[i].x);
-  const off = !s.gkMode && s.pitch.offside !== false && R.x > line + 0.15 && R.x > W / 2 && R.x > P.x + 0.15;
+  const off = !s.gkMode && !(s.cornerMode && s.passes === 0) && s.pitch.offside !== false && R.x > line + 0.15 && R.x > W / 2 && R.x > P.x + 0.15;
   s.passes++; s.passTimes[s.passes] = s.t; s.live = true;
-  const lofSp = (P.isGK ? 21 : 17) * L.pwr;
+  const lofSp = (P.isGK ? 21 : s.cornerMode && s.passes === 1 ? 22 : 17) * L.pwr;
   const d0 = hyp(R.x - P.x, R.y - P.y);
   const v = (type === 'ground' ? clamp(9 + 0.8 * d0, 12, 26) : type === 'through' ? clamp(8 + 0.7 * d0, 11, 22) : 0) * L.pwr;
   let tx = R.x, ty = R.y, T = 0;
@@ -442,7 +479,7 @@ function doShot(s) {
   const ang = Math.abs(Math.atan2(GY + GW / 2 - h.y, W - h.x) - Math.atan2(GY - GW / 2 - h.y, W - h.x));
   const header = !!b.header;
   let xg = 1 / (1 + Math.exp(-(-0.2 + 2.2 * ang - 0.16 * dist - 0.5 * pr)));
-  xg = Math.min(0.65, xg) * (header ? 0.7 : 1);
+  xg = Math.min(0.65, xg) * (header ? (s.cornerMode ? 0.32 : 0.7) : 1);
   if (W - h.x < 0.5) xg *= 0.5;
   const side = gk.y > GY ? -1 : 1;
   const sd = (0.4 + 0.07 * dist + 0.9 * pr + (header ? 0.6 : 0)) * s.lA.acc;
@@ -468,8 +505,8 @@ function landAir(s) {
   const b = s.ball, R = s.A[b.to - 1], lx = b.air.x1, ly = b.air.y1;
   if (lx < 0 || lx > W || ly < 0 || ly > H) { endSim(s, 'out'); return; }
   const cs = [], dR = hyp(R.x - lx, R.y - ly);
-  if (dR < 2.8) cs.push({ p: R, att: true, sc: s.rng() - dR * 0.12 + (s.gkMode ? 0.05 : 0.45) });
-  const dc = []; for (const d of s.D) { const dist = hyp(d.x - lx, d.y - ly); if (dist < (d.gk ? 5.5 : 2.8)) dc.push({ p: d, att: false, sc: s.rng() * s.lD.gk - dist * 0.12 + (d.gk ? 0.15 : 0) }); } dc.sort((p, q) => q.sc - p.sc); for (const x of dc.slice(0, 2)) cs.push(x);
+  if (dR < 2.8) cs.push({ p: R, att: true, sc: s.rng() - dR * 0.12 + (s.gkMode ? 0.05 : s.cornerMode ? 0.3 : 0.45) });
+  const dc = []; for (const d of s.D) { const dist = hyp(d.x - lx, d.y - ly); if (dist < (d.gk ? 5.5 : 2.8)) dc.push({ p: d, att: false, sc: s.rng() * s.lD.gk - dist * 0.12 + (d.gk ? (s.cornerMode ? 0.2 : 0.15) : 0) }); } dc.sort((p, q) => q.sc - p.sc); for (const x of dc.slice(0, 2)) cs.push(x);
   b.x = lx; b.y = ly; b.air = null; b.z = 0;
   if (!cs.length) { b.mode = 'loose'; b.vx = b.vy = 0; return; }
   cs.sort((p, q) => q.sc - p.sc);
@@ -678,15 +715,50 @@ const PLAYS_GK = {
 };
 root.PLAYS_GK = PLAYS_GK;
 
+/* ---- Attacking corners. The taker (id 7) stands at the top corner flag (105, 0); the goal is at x = 105. Runs trigger when the corner is hit (pass 1). ---- */
+const BASE_CK = [
+  [1, 93, 29, 'CB'], [2, 93, 39, 'CB'], [3, 82, 14, 'LB'], [4, 82, 54, 'RB'], [5, 86, 34, 'DM'],
+  [6, 96, 33, 'CM'], [7, 104.4, 0.8, 'CM'], [8, 95, 25, 'LW'], [9, 98, 35, 'ST'], [10, 96, 44, 'RW'],
+];
+function mkC(name, desc, steps, tweaks) {
+  const att = BASE_CK.map(([id, x, y, role]) => ({ id, x, y, role, runs: [] }));
+  for (const id in tweaks) {
+    const t = tweaks[id], a = att[id - 1];
+    if (t.pos) { a.x = t.pos[0]; a.y = t.pos[1]; }
+    if (t.runs) a.runs = t.runs.map(r => ({ x: r[0], y: r[1], after: r[2] || 0, delay: r[3] || 0 }));
+  }
+  return { name, desc, start: 7, steps, att, mode: 'corner' };
+}
+const PLAYS_CK = {
+  nearPost: mkC('Near-post run & flick', 'Whipped in at the near post where the left winger attacks the ball, with the striker and a centre-back occupying the keeper and far post.',
+    [P(8, 'lofted', 1.2), SHOT(.1)],
+    { 8: { runs: [[102.6, 31, 1, 0.15]] }, 9: { runs: [[100, 36, 1, 0.2]] }, 1: { runs: [[97, 29, 1, 0.3]] }, 2: { runs: [[99, 41, 1, 0.3]] } }),
+  farPost: mkC('Far-post header', 'Tall centre-back peels off at the back post while a decoy attacks the near post to pull the markers away.',
+    [P(2, 'lofted', 1.2), SHOT(.1)],
+    { 2: { pos: [92, 42], runs: [[100.5, 38.5, 1, 0.35]] }, 8: { runs: [[102.6, 30.5, 1, 0.1]] }, 9: { runs: [[99.5, 33, 1, 0.2]] }, 1: { runs: [[98, 28, 1, 0.3]] } }),
+  penSpot: mkC('Penalty-spot delivery (late run)', 'Striker starts deep and times a late run onto a ball to the penalty spot; wide decoys drag the markers to the posts.',
+    [P(9, 'lofted', 1.2), SHOT(.1)],
+    { 9: { pos: [91, 36], runs: [[98.5, 34.5, 1, 0.5]] }, 8: { runs: [[102.2, 29.5, 1, 0.05]] }, 10: { runs: [[101, 41, 1, 0.1]] }, 1: { runs: [[96, 30, 1, 0.3]] }, 2: { runs: [[96, 39, 1, 0.3]] } }),
+  edge: mkC('Low ball to the edge of the box', 'Driven low ball back to the edge of the area for a first-time strike while everyone else crowds the keeper.',
+    [P(5, 'ground', 1.2), SHOT(.1)],
+    { 5: { pos: [88, 31], runs: [[90, 33, 1, 0.1]] }, 9: { runs: [[101, 34, 1, 0.1]] }, 8: { runs: [[100, 27, 1, 0.1]] }, 10: { runs: [[100, 42, 1, 0.1]] } }),
+  short: mkC('Short corner, then cross', 'Left-back offers short, takes it away from the first marker and delivers to the striker at the penalty spot.',
+    [P(3, 'ground', 1.0), P(9, 'lofted', .5), SHOT(.1)],
+    { 3: { pos: [97, 6], runs: [[96, 9, 1, 0.0]] }, 9: { runs: [[98, 34, 1, 0.3]] }, 8: { runs: [[101, 29, 1, 0.3]] }, 10: { runs: [[100, 41, 1, 0.3]] }, 1: { runs: [[96, 30, 1, 0.3]] } }),
+  flickOn: mkC('Near-post flick-on to the back post', 'Near-post header redirects to the far-post runner who finishes.',
+    [P(8, 'lofted', 1.2), P(2, 'ground', .1), SHOT(.1)],
+    { 8: { runs: [[102.6, 31, 1, 0.1]] }, 2: { pos: [92, 40], runs: [[101, 38, 1, 0.4]] }, 9: { runs: [[99.5, 33, 1, 0.2]] }, 10: { runs: [[100, 42, 1, 0.3]] } }),
+};
+root.PLAYS_CK = PLAYS_CK;
 /* Adapt a starter play to n outfield players on an L x Wd pitch: keep the players the play actually uses, rescale coordinates */
 root.buildPlay = function (key, n, L, Wd, mode) {
-  const gkm = mode === 'goalkick', src = gkm ? PLAYS_GK : PLAYS;
+  const gkm = mode === 'goalkick', ckm = mode === 'corner', src = gkm ? PLAYS_GK : ckm ? PLAYS_CK : PLAYS;
   const p = JSON.parse(JSON.stringify(src[key])), kx = L / 105, ky = Wd / 68;
   const gk = p.att.find(a => a.role === 'GK'), gkId = gk ? gk.id : -1;
   const chain = [p.start]; p.steps.forEach(s => { if (s.kind === 'pass' && !chain.includes(s.to)) chain.push(s.to); });
   const chainOut = chain.filter(i => i !== gkId);
   const runners = p.att.filter(a => a.role !== 'GK' && a.runs.length && !chain.includes(a.id)).map(a => a.id);
-  const rest = (gkm ? [1, 2, 5, 3, 4, 6, 7, 10, 8, 9] : [1, 2, 4, 3, 5, 6, 7, 8, 9, 10]).filter(i => !chainOut.includes(i) && !runners.includes(i));
+  const rest = (gkm ? [1, 2, 5, 3, 4, 6, 7, 10, 8, 9] : ckm ? [9, 1, 2, 8, 10, 6, 5, 3, 4] : [1, 2, 4, 3, 5, 6, 7, 8, 9, 10]).filter(i => !chainOut.includes(i) && !runners.includes(i));
   const keep = chainOut.concat(runners, rest).slice(0, n).sort((a, b) => a - b), map = {}; keep.forEach((o, i) => map[o] = i + 1);
   if (gk) map[gkId] = n + 1;
   const list = keep.map(o => p.att[o - 1]); if (gk) list.push(gk);
@@ -752,14 +824,15 @@ const S = { playKey: 'through', play: clone(PLAYS.through), def: clone(DEFENCES.
 
 /* ---- scenario helpers: 'attack' (finish with a shot) or 'goalkick' (build out of zone 1) ---- */
 S.mode = 'attack'; S.zone = null;
-const gk = () => S.mode === 'goalkick';
+const gk = () => S.mode === 'goalkick', ck = () => S.mode === 'corner';
+const defKeys = () => Object.keys(DEFENCES).filter(k => !!DEFENCES[k].corner === ck());
 const zoneX = () => Math.round(S.zone != null ? S.zone : S.pitch.L / 3);
 const simPitch = () => Object.assign({}, S.pitch, { zone: zoneX() });
 const lab = id => { const a = S.play.att[id - 1]; return a && a.role === 'GK' ? 'GK' : a && a.num ? a.num : id; };
 const defForm = n => ({ 10: gk() ? '4-3-3' : '4-1-2-3', 8: '3-3-2', 6: '2-3-1' })[n];
 function makePlay(key) {
   const f = FORMATS[S.fmt]; let p = buildPlay(key, f.n, S.pitch.L, S.pitch.Wd, S.mode);
-  { if (!S.ourForm || !FORMATIONS[S.ourForm] || FORMATIONS[S.ourForm].length !== f.n) S.ourForm = defForm(f.n); p = applyFormation(p, S.ourForm, S.pitch.L, S.pitch.Wd, S.mode); }
+  if (!ck()) { if (!S.ourForm || !FORMATIONS[S.ourForm] || FORMATIONS[S.ourForm].length !== f.n) S.ourForm = defForm(f.n); p = applyFormation(p, S.ourForm, S.pitch.L, S.pitch.Wd, S.mode); }
   return p;
 }
 function renderGKForm() {
@@ -898,7 +971,7 @@ $('btnClear').onclick = () => { S.play.att[S.sel - 1].runs = []; changed(); };
 
 /* ---------------- Play panel ---------------- */
 function renderTpls() {
-  $('tpls').innerHTML = Object.entries(gk() ? PLAYS_GK : PLAYS).map(([k, p]) => `<button data-k="${k}" class="${k === S.playKey ? 'on' : ''}"><b>${p.name}</b><small>${p.desc}</small></button>`).join('');
+  $('tpls').innerHTML = Object.entries(gk() ? PLAYS_GK : ck() ? PLAYS_CK : PLAYS).map(([k, p]) => `<button data-k="${k}" class="${k === S.playKey ? 'on' : ''}"><b>${p.name}</b><small>${p.desc}</small></button>`).join('');
   $('tpls').querySelectorAll('button').forEach(b => b.onclick = () => { S.playKey = b.dataset.k; S.play = makePlay(b.dataset.k); S.sel = S.play.start; stopAnim(); changed(); renderTpls(); });
 }
 function sel(opts, val, attrs) { return `<select ${attrs}>${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${l}</option>`).join('')}</select>`; }
@@ -925,12 +998,14 @@ $('addShot').onclick = () => { const st = S.play.steps; if (!st.length || st[st.
 $('rmStep').onclick = () => { S.play.steps.pop(); changed(); };
 
 /* ---------------- Defence panel ---------------- */
+const CK_SLIDERS = [['marking', 'Man-marking (vs zonal)', 0, 1, .05], ['posts', 'Players on the posts', 0, 2, 1], ['stay', 'Players left up the pitch (counter)', 0, 3, 1], ['aggr', 'Aggression in the air', 0, 1, .05]];
 const SLIDERS = [['line', 'Back-line height (m from own goal)', 0, 0, 1], ['press', 'Pressing intensity', 0, 1, .05], ['compact', 'Compactness', 0, 1, .05], ['marking', 'Man-marking (vs zonal)', 0, 1, .05], ['aggr', 'Tackle aggression', 0, 1, .05]];
 function renderDef() {
-  $('defPresets').innerHTML = Object.entries(DEFENCES).map(([k, d]) => `<button data-k="${k}" class="${S.defKey === k ? 'on' : ''}">${d.name}</button>`).join('') + (S.defKey === 'custom' ? '<button class="on">Custom</button>' : '');
+  $('defPresets').innerHTML = defKeys().map(k => [k, DEFENCES[k]]).map(([k, d]) => `<button data-k="${k}" class="${S.defKey === k ? 'on' : ''}">${d.name}</button>`).join('') + (S.defKey === 'custom' ? '<button class="on">Custom</button>' : '');
   $('defPresets').querySelectorAll('button[data-k]').forEach(b => b.onclick = () => { S.defKey = b.dataset.k; S.def = presetDef(b.dataset.k); renderDef(); changed(); });
   $('formSel').innerHTML = Object.keys(FORMATIONS).filter(k => FORMATIONS[k].length === FORMATS[S.fmt].n).map(f => `<option ${f === S.def.formation ? 'selected' : ''}>${f}</option>`).join(''); renderGKForm();
-  $('sliders').innerHTML = SLIDERS.map(([k, l, mn, mx, st]) => { if (k === 'line') { const kx = S.pitch.L / 105; mn = Math.round(15 * kx); mx = Math.round(65 * kx); } return `<div class="row"><div class="lab"><span>${l}</span><span id="v_${k}">${S.def[k]}</span></div><input type="range" min="${mn}" max="${mx}" step="${st}" value="${S.def[k]}" data-k="${k}"></div>`; }).join('');
+  const fv = ck() ? 'none' : ''; $('formSel').style.display = fv; $('formH').style.display = fv; $('trapL').style.display = fv;
+  $('sliders').innerHTML = (ck() ? CK_SLIDERS : SLIDERS).map(([k, l, mn, mx, st]) => { if (k === 'line') { const kx = S.pitch.L / 105; mn = Math.round(15 * kx); mx = Math.round(65 * kx); } return `<div class="row"><div class="lab"><span>${l}</span><span id="v_${k}">${S.def[k]}</span></div><input type="range" min="${mn}" max="${mx}" step="${st}" value="${S.def[k]}" data-k="${k}"></div>`; }).join('');
   $('sliders').querySelectorAll('input').forEach(i => i.oninput = () => { S.def[i.dataset.k] = +i.value; $('v_' + i.dataset.k).textContent = i.value; S.defKey = 'custom'; changed(); });
   $('trap').checked = S.def.trap;
 }
@@ -1012,7 +1087,7 @@ $('btnWatch').onclick = () => startAnim();
 /* ---------------- Monte Carlo ---------------- */
 function runAnalysis() {
   if (S.running) return; stopAnim(); S.running = true; $('btnRun').disabled = true; showTab('ana');
-  const jobs = [{ key: 'current', def: clone(S.def), n: 400 }, ...Object.keys(DEFENCES).map(k => ({ key: k, def: presetDef(k), n: 150 }))];
+  const jobs = [{ key: 'current', def: clone(S.def), n: 400 }, ...defKeys().map(k => ({ key: k, def: presetDef(k), n: 150 }))];
   const total = jobs.reduce((a, j) => a + j.n, 0), res = {}, seed0 = (Math.random() * 1e9) | 0, opts = { lvlA: clone(S.lvlA), lvlD: clone(S.lvlD), pitch: clone(simPitch()) }, play = clone(S.play); let ji = 0, done = 0;
   $('p-ana').innerHTML = '<h3>Simulating…</h3><div class="prog"><div id="pg"></div></div><div class="note" id="pgt"></div>';
   const chunk = () => {
@@ -1022,7 +1097,7 @@ function runAnalysis() {
     if (arr.length >= j.n) ji++;
     if (ji < jobs.length) return setTimeout(chunk, 0);
     S.mc = { res: res.current, agg: Sim.aggregate(res.current), play };
-    S.table = Object.entries(DEFENCES).map(([k, d]) => ({ key: k, name: d.name, agg: Sim.aggregate(res[k]) }));
+    S.table = defKeys().map(k => ({ key: k, name: DEFENCES[k].name, agg: Sim.aggregate(res[k]) }));
     S.running = false; $('btnRun').disabled = false; renderAna(); draw();
   };
   setTimeout(chunk, 0);
@@ -1122,15 +1197,18 @@ function snapshot(name) {
   return { v: 1, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, savedAt: Date.now(), mode: S.mode, fmt: S.fmt, pitch: clone(S.pitch), zone: S.zone, playKey: S.playKey, ourForm: S.ourForm,
     play: clone(S.play), def: clone(S.def), defKey: S.defKey, lvlA: clone(S.lvlA), lvlD: clone(S.lvlD) };
 }
+const MODE_SUB = { attack: 'Design an attacking play, then stress-test it against an AI defence — hundreds of simulated attempts, with the pros and cons worked out for you.',
+  goalkick: 'Test different ways to restart from a goal kick and get the ball out of zone 1 against a pressing opponent — with the risks and rewards worked out for you.',
+  corner: 'Design an attacking corner and see how it fares against zonal, man-to-man and mixed corner defences — with the pros and cons worked out for you.' };
+const MODE_RUN = { attack: 'Run 400 simulations', goalkick: 'Run 400 goal kicks', corner: 'Run 400 corners' };
 function modeChrome(m) {
-  $('mAtk').classList.toggle('act', m === 'attack'); $('mGk').classList.toggle('act', m === 'goalkick'); $('gkBox').style.display = m === 'goalkick' ? '' : 'none';
-  $('zoneIn').value = zoneX(); $('btnRun').textContent = m === 'goalkick' ? 'Run 400 goal kicks' : 'Run 400 simulations';
-  document.querySelector('header .sub').textContent = m === 'goalkick' ? 'Test different ways to restart from a goal kick and get the ball out of zone 1 against a pressing opponent — with the risks and rewards worked out for you.' : 'Design an attacking play, then stress-test it against an AI defence — hundreds of simulated attempts, with the pros and cons worked out for you.';
-}
-function validSnap(o) { return o && o.play && Array.isArray(o.play.att) && o.play.att.length && Array.isArray(o.play.steps) && FORMATS[o.fmt] && o.def && o.def.formation && Sim.FORMATIONS[o.def.formation] && o.lvlA && o.lvlD && o.pitch; }
+  $('mAtk').classList.toggle('act', m === 'attack'); $('mGk').classList.toggle('act', m === 'goalkick'); $('mCk').classList.toggle('act', m === 'corner');
+  $('gkBox').style.display = m === 'goalkick' ? '' : 'none'; $('fmBox').style.display = m === 'corner' ? 'none' : '';
+  $('zoneIn').value = zoneX(); $('btnRun').textContent = MODE_RUN[m]; document.querySelector('header .sub').textContent = MODE_SUB[m];
+}function validSnap(o) { return o && o.play && Array.isArray(o.play.att) && o.play.att.length && Array.isArray(o.play.steps) && FORMATS[o.fmt] && o.def && o.def.formation && Sim.FORMATIONS[o.def.formation] && o.lvlA && o.lvlD && o.pitch; }
 function loadSnap(o) {
   if (!validSnap(o)) { $('banner').innerHTML = '<span style="color:#ff8b84">That save looks damaged and could not be loaded.</span>'; return; }
-  stopAnim(); S.mode = o.mode === 'goalkick' ? 'goalkick' : 'attack'; S.fmt = o.fmt; S.pitch = Object.assign({}, FORMATS[o.fmt], o.pitch); W = S.pitch.L; H = S.pitch.Wd; GY = H / 2;
+  stopAnim(); S.mode = o.mode === 'goalkick' || o.mode === 'corner' ? o.mode : 'attack'; S.fmt = o.fmt; S.pitch = Object.assign({}, FORMATS[o.fmt], o.pitch); W = S.pitch.L; H = S.pitch.Wd; GY = H / 2;
   S.zone = o.zone != null ? o.zone : null; S.playKey = o.playKey; S.ourForm = o.ourForm; S.play = clone(o.play); S.def = clone(o.def); S.defKey = o.defKey || 'custom'; S.lvlA = clone(o.lvlA); S.lvlD = clone(o.lvlD);
   S.sel = S.play.start; S.mc = null; S.table = null; S.prev = null;
   modeChrome(S.mode); renderFormat(); renderLvl(); renderTpls(); renderPlayPanel(); renderDef(); renderAna(); changed(); resize();
@@ -1138,14 +1216,14 @@ function loadSnap(o) {
 }
 function renderSaves() {
   const a = readSaves().slice().sort((p, q) => q.savedAt - p.savedAt);
-  $('saves').innerHTML = a.length ? a.map(o => `<div class="step" data-id="${o.id}"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(o.name)}"><b>${esc(o.name)}</b> <small style="color:var(--mu)">${o.mode === 'goalkick' ? 'goal kick' : 'attack'} · ${esc(o.fmt)}${o.ourForm ? ' · ' + esc(o.ourForm) : ''}</small></span><button data-a="load">Load</button><button class="x" data-a="del" title="Delete">✕</button></div>`).join('') : '<div class="note">No saved plays yet. Name your play above and press Save.</div>';
+  $('saves').innerHTML = a.length ? a.map(o => `<div class="step" data-id="${o.id}"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(o.name)}"><b>${esc(o.name)}</b> <small style="color:var(--mu)">${o.mode === 'goalkick' ? 'goal kick' : o.mode === 'corner' ? 'corner' : 'attack'} · ${esc(o.fmt)}${o.ourForm ? ' · ' + esc(o.ourForm) : ''}</small></span><button data-a="load">Load</button><button class="x" data-a="del" title="Delete">✕</button></div>`).join('') : '<div class="note">No saved plays yet. Name your play above and press Save.</div>';
 }
 $('saves').onclick = e => {
   const b = e.target.closest('button[data-a]'); if (!b) return; const id = b.closest('[data-id]').dataset.id, a = readSaves(), o = a.find(x => x.id === id); if (!o) return;
   if (b.dataset.a === 'load') loadSnap(o); else { writeSaves(a.filter(x => x.id !== id)); renderSaves(); }
 };
 $('saveBtn').onclick = () => {
-  const name = ($('saveName').value || '').trim() || `${S.play.name || 'My play'} (${S.mode === 'goalkick' ? 'goal kick' : 'attack'}, ${S.fmt})`;
+  const name = ($('saveName').value || '').trim() || `${S.play.name || 'My play'} (${S.mode === 'goalkick' ? 'goal kick' : S.mode === 'corner' ? 'corner' : 'attack'}, ${S.fmt})`;
   const a = readSaves(), snap = snapshot(name), i = a.findIndex(x => x.name === name); if (i >= 0) { snap.id = a[i].id; a[i] = snap; } else a.push(snap);
   const ok = writeSaves(a); renderSaves(); $('saveName').value = '';
   $('banner').innerHTML = ok ? `<span style="color:var(--mu)">${i >= 0 ? 'Updated' : 'Saved'} <b style="font-size:inherit">${esc(name)}</b> in this browser.</span>` : '<span style="color:#ff8b84">This browser blocked saving. Use Export to keep your plays as a file.</span>';
@@ -1168,24 +1246,24 @@ $('impFile').onchange = e => {
 };
 function setMode(m) {
   if (S.mode === m) return; stopAnim(); S.mode = m; S.ourForm = null; S.mc = null; S.table = null; S.prev = null;
-  S.playKey = m === 'goalkick' ? 'shortWide' : 'through';
+  S.playKey = { goalkick: 'shortWide', corner: 'nearPost', attack: 'through' }[m];
   S.play = makePlay(S.playKey); S.sel = S.play.start; S.zone = null;
-  const dk = m === 'goalkick' ? 'highPress' : 'midBlock'; S.defKey = dk; S.def = presetDef(dk); renderGKForm();
+  const dk = { goalkick: 'highPress', corner: 'cornerMix', attack: 'midBlock' }[m]; S.defKey = dk; S.def = presetDef(dk); renderGKForm();
   modeChrome(m);
-  $('banner').innerHTML = m === 'goalkick' ? '<span style="color:var(--mu)">Goal kick mode: the keeper (GK) starts with the ball. Pick a routine on the right, tweak it, then <b style="font-size:inherit">Watch</b> or run the simulations. The Defence tab sets how hard they press.</span>' : '';
+  $('banner').innerHTML = m === 'goalkick' ? '<span style="color:var(--mu)">Goal kick mode: the keeper (GK) starts with the ball. Pick a routine on the right, tweak it, then <b style="font-size:inherit">Watch</b> or run the simulations. The Defence tab sets how hard they press.</span>'
+    : m === 'corner' ? '<span style="color:var(--mu)">Corner mode: player 7 takes the corner from the top flag. Pick a routine, drag players or draw runs (runs start when the corner is hit), then <b style="font-size:inherit">Watch</b> or run the simulations. The Defence tab sets zonal vs man-marking, post men and how many stay up for the counter.</span>' : '';
   renderTpls(); renderPlayPanel(); renderDef(); renderAna(); changed();
-}
-$('mAtk').onclick = () => setMode('attack'); $('mGk').onclick = () => setMode('goalkick');
+}$('mAtk').onclick = () => setMode('attack'); $('mGk').onclick = () => setMode('goalkick'); $('mCk').onclick = () => setMode('corner');
 $('ourForm').onchange = e => { S.ourForm = e.target.value; stopAnim(); S.play = makePlay(S.playKey); S.sel = S.play.start; changed(); renderPlayPanel(); };
 $('oppForm').onchange = e => { S.def.formation = e.target.value; S.defKey = 'custom'; renderDef(); changed(); };
 $('zoneIn').onchange = e => { S.zone = Math.max(5, Math.min(S.pitch.L - 10, +e.target.value || S.pitch.L / 3)); S.mc = null; changed(); renderAna(); };
 function renderAna() {
   const el = $('p-ana');
   if (S.running) return;
-  if (!S.mc) { el.innerHTML = '<div class="empty">Nothing to show yet.<br><b>Watch one attempt</b> is just a single replay. To find out whether your play works, run hundreds of attempts:<br><br><button id="anaRun" class="pri">' + (gk() ? 'Run 400 goal kicks' : 'Run 400 simulations') + '</button></div>'; const b = anaRun; if (b) b.onclick = runAnalysis; return; }
+  if (!S.mc) { el.innerHTML = '<div class="empty">Nothing to show yet.<br><b>Watch one attempt</b> is just a single replay. To find out whether your play works, run hundreds of attempts:<br><br><button id="anaRun" class="pri">' + MODE_RUN[S.mode] + '</button></div>'; const b = anaRun; if (b) b.onclick = runAnalysis; return; }
   if (S.mc.play.mode === 'goalkick') return renderAnaGK();
   const a = S.mc.agg, steps = Sim.sanitizeSteps(S.mc.play), n = a.n, ins = insights(a, S.table, steps, S.mc.play.att.length);
-  const vc = a.xgPerRun >= .09 && a.lostRate < .5 ? ['v-good', 'Strong play against this defence'] : a.xgPerRun >= .04 ? ['v-mid', 'Promising but fragile'] : ['v-bad', 'Struggles — needs rework'];
+  const [tG, tM] = S.mc.play.mode === 'corner' ? [.06, .03] : [.09, .04], vc = a.xgPerRun >= tG && (S.mc.play.mode === 'corner' || a.lostRate < .5) ? ['v-good', 'Strong play against this defence'] : a.xgPerRun >= tM ? ['v-mid', 'Promising but fragile'] : ['v-bad', 'Struggles — needs rework'];
   const defName = S.defKey === 'custom' ? 'your custom defence' : DEFENCES[S.defKey].name.toLowerCase();
   const stack = Object.keys(OUT).filter(k => a.cnt[k]).map(k => `<div style="width:${a.cnt[k] / n * 100}%;background:${OUT[k][1]}" title="${OUT[k][0]} ${pct(a.cnt[k] / n)}"></div>`).join('');
   const key = Object.keys(OUT).filter(k => a.cnt[k]).map(k => `<span><i style="background:${OUT[k][1]}"></i>${OUT[k][0]} ${pct(a.cnt[k] / n)}</span>`).join('');
