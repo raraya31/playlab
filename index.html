@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play Lab – Soccer Tactics Simulator</title>
+<meta name="claude:search" content="A top-down soccer tactics simulator. You design an attacking play by placing players, drawing runs and choosing a pass sequence, then test it against an AI defence (high press, mid block, low block, man-marking, offside trap) over hundreds of simulated attempts. It shows watch-it-live animation, where the play breaks down, expected goals, and automatic pros and cons. Team level can be set by age group, competition tier and boys or girls. Looks like a tactics board.">
+<style>
+:root{--bg:#10151c;--panel:#18202b;--panel2:#1f2937;--line:#2c3848;--tx:#e6edf5;--mu:#93a1b3;--ac:#3fb27f;--bl:#3b82f6;--rd:#e5534b;--yl:#e8c547}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}
+header .sub{color:var(--mu);font-size:13px;flex:1;min-width:200px}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer}
+button:hover{border-color:#44566e}
+button.pri{background:var(--ac);border-color:var(--ac);color:#06210f;font-weight:650}
+button.pri:hover{filter:brightness(1.08)}
+button.on{background:#264a3a;border-color:var(--ac)}
+button:disabled{opacity:.5;cursor:default}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 410px;gap:14px;padding:14px 18px;max-width:1500px;margin:0 auto}
+@media(max-width:1000px){.layout{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid var(--line)}
+.bar label{color:var(--mu);font-size:12px}
+.bar select,.bar input[type=number]{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 6px}
+.bar input[type=number]{width:62px}
+.lv input[type=number]{background:#141b25;border:1px solid var(--line);border-radius:6px;padding:5px}
+.sp{flex:1}
+#pitchwrap{padding:10px}
+canvas{width:100%;display:block;border-radius:8px;touch-action:none;cursor:crosshair}
+#banner{min-height:42px;padding:10px 14px;border-top:1px solid var(--line);font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#banner b{font-size:15px}
+.hint{color:var(--mu);font-size:12.5px;padding:0 14px 12px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--mu);font-size:12px;padding:0 14px 12px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;border-radius:0;background:transparent;padding:11px 6px;color:var(--mu);border-bottom:2px solid transparent}
+.tabs button.act{color:var(--tx);border-bottom-color:var(--ac)}
+.pane{display:none;padding:14px;max-height:calc(100vh - 150px);overflow:auto}
+.pane.act{display:block}
+h3{margin:14px 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mu);font-weight:600}
+h3:first-child{margin-top:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{padding:6px 10px;font-size:13px}
+.tpl{display:grid;gap:6px}
+.tpl button{text-align:left;padding:8px 10px}
+.tpl small{display:block;color:var(--mu);font-size:12px;margin-top:2px}
+.step{display:flex;gap:6px;align-items:center;margin:5px 0;flex-wrap:wrap;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.step .n{width:20px;height:20px;border-radius:50%;background:#2f4157;font-size:11px;display:grid;place-items:center;flex:none}
+.step select,.step input{background:#141b25;border:1px solid var(--line);border-radius:6px;padding:3px 5px;font-size:13px}
+.step input{width:56px}
+.step .x{margin-left:auto;padding:2px 8px}
+.row{display:grid;grid-template-columns:1fr 46px;gap:8px;align-items:center;margin:8px 0;font-size:13px}
+.row .lab{grid-column:1/3;display:flex;justify-content:space-between;color:var(--mu)}
+.row input[type=range]{width:100%;grid-column:1/2;accent-color:var(--ac)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lv{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px}
+.lv h4{margin:0 0 8px;font-size:13px}
+.lv label{display:block;color:var(--mu);font-size:12px;margin-top:6px}
+.lv select{width:100%;background:#141b25;border:1px solid var(--line);border-radius:6px;padding:5px}
+.note{color:var(--mu);font-size:12.5px;margin-top:10px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kpi{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.kpi b{display:block;font-size:20px}
+.kpi span{color:var(--mu);font-size:12px}
+.stack{display:flex;height:20px;border-radius:6px;overflow:hidden;background:#111;margin:6px 0}
+.stack div{height:100%}
+.key{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mu)}
+.key i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}
+.verdict{padding:10px 12px;border-radius:10px;margin-bottom:10px;font-weight:600}
+.v-good{background:#173a2b;border:1px solid #2b7a58}.v-mid{background:#3a3417;border:1px solid #7a6a2b}.v-bad{background:#3a1d1b;border:1px solid #7a2f2b}
+ul.pc{margin:0;padding-left:18px}ul.pc li{margin:4px 0}
+.pros li::marker{color:#3fb27f}.cons li::marker{color:#e5534b}.tips li::marker{color:#e8c547}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:6px 5px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mu);font-weight:500;font-size:12px}
+tr.cl{cursor:pointer}tr.cl:hover{background:#1c2633}
+.best{color:#5ad19a;font-weight:600}.worst{color:#ff8b84;font-weight:600}
+.prog{height:6px;background:#111;border-radius:4px;overflow:hidden;margin:8px 0}.prog div{height:100%;background:var(--ac);width:0}
+.empty{color:var(--mu);padding:20px 4px;text-align:center}
+.stage{margin:8px 0;font-size:13px}.stage .h{display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+<header>
+  <h1>⚽ Play Lab</h1>
+  <div class="sub">Design an attacking play, then stress-test it against an AI defence — hundreds of simulated attempts, with the pros and cons worked out for you.</div>
+  <button id="btnWatch">▶ Watch one attempt</button>
+  <button id="btnRun" class="pri">Run 400 simulations</button>
+</header>
+<div class="layout">
+  <div class="card">
+    <div class="bar" id="toolbar">
+      <button id="tMove" class="on">✋ Move</button>
+      <button id="tDraw">✏️ Draw run</button>
+      <label>Starts</label><select id="trig"></select>
+      <label>+ delay</label><input id="delay" type="number" min="0" max="3" step="0.05" value="0"><label>s</label>
+      <span class="sp"></span>
+      <button id="btnUndo" title="Remove last run point of the selected player">Undo point</button>
+      <button id="btnClear" title="Clear all runs of the selected player">Clear runs</button>
+    </div>
+    <div id="pitchwrap"><canvas id="pitch"></canvas></div>
+    <div id="banner"><span style="color:var(--mu)">Pick a starter play on the right, or build your own — then hit <b style="font-size:inherit">Watch</b> or <b style="font-size:inherit">Run 400 simulations</b>.</span></div>
+    <div class="hint" id="hint"></div>
+    <div class="legend">
+      <span><i style="background:#3b82f6"></i>Your team (attacks →)</span><span><i style="background:#e5534b"></i>Opponent</span><span><i style="background:#e8c547"></i>Keeper</span>
+      <span>Run colour = when it starts: <b style="color:#fff">kick-off</b> · <b style="color:#ffd84d">pass 1</b> · <b style="color:#ff9f43">pass 2</b> · <b style="color:#ff6b9d">pass 3</b></span>
+      <span>Passes: solid = ground · dashed = through · dotted arc = lofted</span>
+    </div>
+  </div>
+  <div class="card">
+    <div class="tabs" id="tabs"><button data-t="play" class="act">Play</button><button data-t="def">Defence</button><button data-t="lvl">Level &amp; pitch</button><button data-t="ana">Analysis</button></div>
+    <div class="pane act" id="p-play">
+      <h3>Starter plays</h3><div class="tpl" id="tpls"></div>
+      <h3>Ball starts with</h3><div><select id="startSel" class="sel"></select></div>
+      <h3>Pass sequence</h3><div id="steps"></div>
+      <div class="chips" style="margin-top:8px"><button id="addPass">+ Pass</button><button id="addShot">+ Shot</button><button id="rmStep">Remove last</button></div>
+      <p class="note">Tip: a run can start when a pass is <i>hit</i>, plus a delay. Through balls and offside are all about this timing. A shooter carries the ball into range (~14 m) before shooting.</p>
+    </div>
+    <div class="pane" id="p-def">
+      <h3>Opponent shape</h3><div class="chips" id="defPresets"></div>
+      <h3>Formation</h3><select id="formSel"></select>
+      <h3>Behaviour</h3><div id="sliders"></div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="trap"> Offside trap (back line steps up when a pass is played)</label>
+      <p class="note">Faint red dots on the pitch show where this defence sets up before the play starts.</p>
+    </div>
+    <div class="pane" id="p-lvl">
+      <h3>Match format &amp; pitch</h3>
+      <div class="lv"><label style="margin-top:0">Format</label><select id="fmtSel"><option>7v7</option><option>9v9</option><option selected>11v11</option></select>
+        <div class="two" style="margin-top:6px"><div><label>Length (m)</label><input id="pL" type="number" min="30" max="120" step="1" style="width:100%"></div><div><label>Width (m)</label><input id="pW" type="number" min="20" max="90" step="1" style="width:100%"></div></div>
+        <label>Goal width (m)</label><input id="pG" type="number" min="3" max="7.32" step=".1" style="width:100%">
+        <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="offOn"> Offside rule applies</label>
+        <div class="chips" style="margin-top:10px"><button id="suggest">Suggest format &amp; pitch for my age group</button></div>
+        <div class="note" id="fmtInfo"></div></div>
+      <p class="note">Sizes are typical approximations (7v7 ≈ 55×36, 9v9 ≈ 73×47, 11v11 up to 105×68) — enter your league's exact dimensions. Changing the age of <b>your team</b> below auto-suggests a format; changing format rebuilds the starter play for that number of players. Offside is off by default at 7v7 — check your league's rules.</p>
+      <h3>Level of play</h3>
+      <div class="two">
+        <div class="lv"><h4 style="color:#7fb0ff">Your team</h4><div id="lvA"></div></div>
+        <div class="lv"><h4 style="color:#ff8b84">Opponent</h4><div id="lvD"></div></div>
+      </div>
+      <div class="chips" style="margin-top:10px"><button id="mirror">Opponent = same level as us</button></div>
+      <div id="lvSummary" class="note"></div>
+      <p class="note">Younger and lower-tier sides get slower sprints, weaker passing and shooting accuracy, slower reactions, softer tackling and smaller keepers; girls' sides use somewhat lower average pace and ball speed. These are rough, adjustable approximations — tier order is assumed LSL &lt; LDIR &lt; LDP &lt; PLSJQ/LSPRO. Tactics themselves (offside, shapes) stay identical.</p>
+    </div>
+    <div class="pane" id="p-ana"><div class="empty">Run the simulations to see how this play performs.</div></div>
+  </div>
+</div>
+<script>
+'use strict';
+/* ===== Soccer play-testing engine =====
+   Units: metres / seconds. Pitch 105 x 68. Attack goes left -> right (goal at x=105, centre y=34). */
+(function (root) {
+let W = 105, H = 68, GY = 34, GW = 7.32, KX = 1, KY = 1;
+/* approximate small-sided / youth formats (editable in the UI). n = outfield players per side */
+const FORMATS = {
+  '7v7':   { n: 6,  L: 55,  Wd: 36, gw: 5.0,  box: [9, 22],      six: [3.5, 11],    circle: 5,    spot: 7 },
+  '9v9':   { n: 8,  L: 73,  Wd: 47, gw: 6.0,  box: [13, 30],     six: [4.5, 14],    circle: 7,    spot: 9 },
+  '11v11': { n: 10, L: 105, Wd: 68, gw: 7.32, box: [16.5, 40.32], six: [5.5, 18.32], circle: 9.15, spot: 11 },
+};
+const DEF_PITCH = { L: 105, Wd: 68, gw: 7.32, offside: true };
+function setPitch(p) { p = p || DEF_PITCH; W = p.L; H = p.Wd; GY = H / 2; GW = p.gw; KX = W / 105; KY = H / 68; }
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const hyp = Math.hypot;
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+/* [row depth (0 = back line), lateral 0..1] for the 10 outfield defenders */
+const FORMATIONS = {
+  '4-4-2':   [[0,.12],[0,.37],[0,.63],[0,.88],[1,.12],[1,.37],[1,.63],[1,.88],[2,.38],[2,.62]],
+  '4-3-3':   [[0,.12],[0,.37],[0,.63],[0,.88],[1,.25],[1,.5],[1,.75],[1.9,.15],[2,.5],[1.9,.85]],
+  '5-3-2':   [[0,.08],[0,.28],[0,.5],[0,.72],[0,.92],[1,.25],[1,.5],[1,.75],[2,.4],[2,.6]],
+  '4-2-3-1': [[0,.12],[0,.37],[0,.63],[0,.88],[1,.35],[1,.65],[1.7,.15],[1.7,.5],[1.7,.85],[2.2,.5]],
+  '5-4-1':   [[0,.08],[0,.28],[0,.5],[0,.72],[0,.92],[1,.12],[1,.37],[1,.63],[1,.88],[2,.5]],
+  '2-3-1':   [[0,.3],[0,.7],[1,.15],[1,.5],[1,.85],[2,.5]],
+  '3-2-1':   [[0,.15],[0,.5],[0,.85],[1,.3],[1,.7],[2,.5]],
+  '3-3-2':   [[0,.2],[0,.5],[0,.8],[1,.2],[1,.5],[1,.8],[2,.35],[2,.65]],
+  '3-4-1':   [[0,.2],[0,.5],[0,.8],[1,.12],[1,.37],[1,.63],[1,.88],[2,.5]],
+  '2-4-2':   [[0,.3],[0,.7],[1,.12],[1,.37],[1,.63],[1,.88],[2,.35],[2,.65]],
+};
+/* line = distance of back line from own goal (m). press/compact/marking/aggr in 0..1 */
+const DEFENCES = {
+  highPress:   { name: 'High press',   fm: { 7: '3-2-1', 9: '3-3-2' }, formation: '4-3-3', line: 56, press: .9,  compact: .55, marking: .35, aggr: .9,  trap: false },
+  midBlock:    { name: 'Mid block',    fm: { 7: '2-3-1', 9: '3-3-2' }, formation: '4-4-2', line: 38, press: .5,  compact: .7,  marking: .2,  aggr: .55, trap: false },
+  lowBlock:    { name: 'Low block',    fm: { 7: '3-2-1', 9: '3-4-1' }, formation: '5-4-1', line: 22, press: .2,  compact: .85, marking: .3,  aggr: .4,  trap: false },
+  manMark:     { name: 'Man-marking',  fm: { 7: '2-3-1', 9: '2-4-2' }, formation: '4-4-2', line: 36, press: .6,  compact: .3,  marking: .95, aggr: .7,  trap: false },
+  offsideTrap: { name: 'Offside trap', fm: { 7: '2-3-1', 9: '3-3-2' }, formation: '4-4-2', line: 44, press: .45, compact: .7,  marking: .1,  aggr: .5,  trap: true  },
+};
+
+/* ---- level model: multipliers relative to a senior, mid-tier side. spd/pwr/gk/tkl: higher = better; acc/react: higher = WORSE (error scale) ---- */
+const AGES = {
+  U9: { spd: .70, acc: 2.1, react: 1.8, pwr: .62, gk: .6, tkl: .7 }, U10: { spd: .74, acc: 1.95, react: 1.7, pwr: .66, gk: .65, tkl: .72 }, U11: { spd: .77, acc: 1.85, react: 1.6, pwr: .69, gk: .68, tkl: .75 },
+  U12: { spd: .80, acc: 1.75, react: 1.55, pwr: .72, gk: .72, tkl: .78 }, U13: { spd: .84, acc: 1.6, react: 1.45, pwr: .76, gk: .76, tkl: .8 },
+  U14: { spd: .88, acc: 1.45, react: 1.32, pwr: .82, gk: .84, tkl: .84 }, U15: { spd: .91, acc: 1.3, react: 1.2, pwr: .87, gk: .88, tkl: .88 },
+  U16: { spd: .94, acc: 1.2, react: 1.12, pwr: .91, gk: .92, tkl: .92 }, U18: { spd: .98, acc: 1.05, react: 1.03, pwr: .97, gk: .98, tkl: .97 },
+  Senior: { spd: 1, acc: 1, react: 1, pwr: 1, gk: 1, tkl: 1 } };
+const TIERS = {
+  LSL:  { spd: .97, acc: 1.25, react: 1.2, pwr: .96, gk: .88, tkl: .85 },
+  LDIR: { spd: .98, acc: 1.12, react: 1.1, pwr: .98, gk: .94, tkl: .92 },
+  LDP:  { spd: 1,   acc: 1,    react: 1,   pwr: 1,   gk: 1,   tkl: 1 },
+  PLSJQ:{ spd: 1.02,acc: .88,  react: .9,  pwr: 1.02,gk: 1.08,tkl: 1.1 } };
+const GENDERS = { boys: { spd: 1, acc: 1, react: 1, pwr: 1, gk: 1, tkl: 1 }, girls: { spd: .93, acc: 1, react: 1, pwr: .9, gk: .94, tkl: 1 } };
+function levelMods(l) {
+  l = l || {}; const a = AGES[l.age] || AGES.Senior, t = TIERS[l.tier] || TIERS.LDP, g = GENDERS[l.gender] || GENDERS.boys, o = {};
+  for (const k in a) o[k] = a[k] * t[k] * g[k]; return o;
+}
+
+function moveP(p, tx, ty, maxSp, dt) {
+  const dx = tx - p.x, dy = ty - p.y, d = hyp(dx, dy);
+  const sp = Math.min(maxSp, d * 3);
+  const wx = d > 1e-6 ? dx / d * sp : 0, wy = d > 1e-6 ? dy / d * sp : 0;
+  let ax = wx - p.vx, ay = wy - p.vy; const am = hyp(ax, ay), lim = 6.2 * dt;
+  if (am > lim) { ax *= lim / am; ay *= lim / am; }
+  p.vx += ax; p.vy += ay; p.x += p.vx * dt; p.y += p.vy * dt;
+}
+
+/* Drop invalid pass steps (to self / unknown) and anything after a shot. Adds .from */
+function sanitizeSteps(play) {
+  const out = []; let cur = play.start;
+  for (const st of play.steps || []) {
+    if (st.kind === 'shot') { out.push({ kind: 'shot', from: cur, hold: st.hold == null ? 0.2 : st.hold }); break; }
+    if (st.kind === 'pass' && st.to >= 1 && st.to <= play.att.length && st.to !== cur) {
+      out.push({ kind: 'pass', from: cur, to: st.to, type: st.type || 'ground', hold: st.hold == null ? 0.35 : st.hold }); cur = st.to;
+    }
+  }
+  return out;
+}
+
+function createSim(play, def, seed, opts) {
+  opts = opts || {}; const pitch = Object.assign({}, DEF_PITCH, opts.pitch || {}); setPitch(pitch);
+  const rng = mulberry32(seed >>> 0);
+  const gauss = () => { let u = 0; while (u === 0) u = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng()); };
+  const nn = opts.noNoise ? 0 : 1;
+  const s = { pitch, lA: levelMods(opts.lvlA), lD: levelMods(opts.lvlD), rng, gauss, def, t: 0, A: [], D: [], steps: sanitizeSteps(play), stepIdx: 0, passes: 0, passTimes: [0],
+              done: false, res: null, events: [], trail: [], holdTimer: 0.3, xg: 0, shot: null, record: !!opts.record };
+  for (const a of play.att) {
+    s.A.push({ x: a.x + gauss() * .4 * nn, y: a.y + gauss() * .4 * nn, vx: 0, vy: 0, speed: (8.5 + gauss() * .3 * nn) * s.lA.spd, id: a.id,
+               runs: a.runs.map(r => ({ x: r.x, y: r.y, after: r.after | 0, delay: r.delay || 0 })), wp: 0 });
+  }
+  FORMATIONS[def.formation].forEach(([r, v], i) => {
+    s.D.push({ x: 60, y: 34, vx: 0, vy: 0, speed: (8.0 + gauss() * .35 * nn) * s.lD.spd, react: (0.12 + rng() * 0.18 * nn) * s.lD.react, nextDec: 0, tx: 60, ty: 34, r, v, id: i, gk: false, role: 'shape', urgent: false });
+  });
+  s.D.push({ x: W - 3 * KX, y: GY, vx: 0, vy: 0, speed: (6.4 + gauss() * .3 * nn) * s.lD.spd, react: (0.18 + rng() * 0.1 * nn) * s.lD.react, nextDec: 0, tx: W - 3 * KX, ty: GY, gk: true, id: 99, role: 'gk', urgent: false });
+  const h = s.A[play.start - 1];
+  s.ball = { x: h.x + .4, y: h.y, vx: 0, vy: 0, mode: 'held', holder: h, to: null, z: 0 };
+  if (s.steps[0]) s.holdTimer = s.steps[0].hold;
+  const tg = computeTargets(s, true);
+  s.D.forEach((d, i) => { d.x = tg[i].x + (d.gk ? 0 : gauss() * 1.3 * nn); d.y = tg[i].y + (d.gk ? 0 : gauss() * 1.3 * nn); d.tx = d.x; d.ty = d.y; });
+  return s;
+}
+
+function previewDefence(play, def, pitch) {
+  const s = createSim(play, def, 1, { noNoise: true, pitch });
+  return s.D.map(d => ({ x: d.x, y: d.y, gk: d.gk }));
+}
+
+/* ---------- defensive brain ---------- */
+function computeTargets(s, shapeOnly) {
+  const b = s.ball, dp = s.def, D = s.D, A = s.A, nOut = D.length - 1;
+  const out = new Array(D.length);
+  const base = W - dp.line;
+  let lineX = base + clamp((b.x - (base - 14 * KX)) * 0.22, -9 * KX, 7 * KX);
+  if (dp.trap && (b.mode === 'ground' || b.mode === 'air')) lineX -= 3.5 * KX;
+  lineX = clamp(lineX, 14 * KX, W - 8 * KX);
+  const rowSp = (13 - 5 * dp.compact) * KX, width = (64 - 28 * dp.compact) * KY, lat = (b.y - GY) * (0.15 + 0.3 * dp.compact);
+  for (let i = 0; i < nOut; i++) {
+    const d = D[i];
+    out[i] = { x: Math.max(10 * KX, lineX - d.r * rowSp), y: clamp(GY + (d.v - .5) * width + lat, 2, H - 2), role: 'shape', urgent: false };
+  }
+  const gk = D[nOut];
+  out[nOut] = { x: W - clamp((dp.line - 18) * 0.3 + 2.2, 2.2, 11), y: clamp(GY + (b.y - GY) * 0.14, GY - (GW / 2 - 0.35), GY + (GW / 2 - 0.35)), role: 'gk', urgent: false };
+  const taken = new Set();
+  const carrier = b.mode === 'held' ? b.holder : null;
+
+  /* --- ball in flight: interceptors / contest --- */
+  if (b.mode === 'ground' || b.mode === 'shot') {
+    const sp = hyp(b.vx, b.vy);
+    if (sp > 0.5) {
+      let tx, ty;
+      if (b.mode === 'shot') { tx = W; ty = b.y + b.vy / b.vx * (W - b.x); } else { tx = b.tx; ty = b.ty; }
+      const Tend = Math.min(3, hyp(tx - b.x, ty - b.y) / sp);
+      const cands = [];
+      for (let i = 0; i < D.length; i++) {
+        const d = D[i];
+        if (b.mode === 'shot' && d.gk) continue;
+        const reach = d.gk ? 2.0 : 1.2;
+        for (let t = 0.05; t <= Tend + 0.05; t += 0.1) {
+          const px = b.x + b.vx * t, py = b.y + b.vy * t;
+          if (hyp(d.x - px, d.y - py) - reach <= d.speed * Math.max(0, t - d.react) * 0.92) { cands.push({ i, t, x: px, y: py }); break; }
+        }
+      }
+      cands.sort((p, q) => p.t - q.t);
+      for (const c of cands.slice(0, 2)) { out[c.i] = { x: c.x, y: c.y, role: 'intercept', urgent: true }; taken.add(c.i); }
+      if (b.mode === 'shot') out[nOut] = { x: W - 0.8, y: clamp(ty, GY - (GW / 2 + 0.3), GY + (GW / 2 + 0.3)), role: 'dive', urgent: true };
+      else {
+        let bi = -1, bd = 1e9;
+        for (let i = 0; i < nOut; i++) { if (taken.has(i)) continue; const dd = hyp(D[i].x - tx, D[i].y - ty); if (dd < bd) { bd = dd; bi = i; } }
+        if (bi >= 0 && bd < 20) { out[bi] = { x: tx + 1.0, y: ty, role: 'close', urgent: true }; taken.add(bi); }
+      }
+    }
+  } else if (b.mode === 'air') {
+    const lx = b.air.x1, ly = b.air.y1, order = [];
+    for (let i = 0; i < nOut; i++) order.push({ i, d: hyp(D[i].x - lx, D[i].y - ly) });
+    order.sort((p, q) => p.d - q.d);
+    for (const o of order.slice(0, 2)) { out[o.i] = { x: lx, y: ly, role: 'contest', urgent: true }; taken.add(o.i); }
+    if (lx > W - 17 * KX && Math.abs(ly - GY) < 22 * KY) out[nOut] = { x: lx, y: ly, role: 'claim', urgent: true };
+  } else if (!shapeOnly) {
+    /* --- ball held or loose: pressing --- */
+    const K = 1 + (dp.press > .35 ? 1 : 0) + (dp.press > .75 ? 1 : 0), range = (10 + 34 * dp.press) * KX, cand = [];
+    for (let i = 0; i < nOut; i++) {
+      const dist = hyp(D[i].x - b.x, D[i].y - b.y), maxR = D[i].r === 0 ? Math.min(range, (10 + 10 * dp.press) * KX) : range;
+      if (dist < maxR) cand.push({ i, dist });
+    }
+    cand.sort((p, q) => p.dist - q.dist);
+    cand.slice(0, K).forEach((c, k) => {
+      if (k === 0) { out[c.i] = { x: b.x + (carrier ? carrier.vx : b.vx) * 0.35, y: b.y + (carrier ? carrier.vy : b.vy) * 0.35, role: 'press', urgent: true }; }
+      else {
+        let nb = null, nd = 1e9;
+        for (const a of A) { if (a === carrier) continue; const dd = hyp(a.x - D[c.i].x, a.y - D[c.i].y); if (dd < nd) { nd = dd; nb = a; } }
+        if (nb) out[c.i] = { x: lerp(b.x, nb.x, 0.4), y: lerp(b.y, nb.y, 0.4), role: 'cover', urgent: true };
+      }
+      taken.add(c.i);
+    });
+  }
+
+  /* --- track runners who are beyond the line --- */
+  const claimed = new Set(); if (carrier) claimed.add(carrier.id);
+  const gl = lineX + 0.5;
+  for (const a of A) {
+    if (claimed.has(a.id) || a.x <= gl) continue;
+    let bi = -1, bd = 30 * KX;
+    for (let i = 0; i < nOut; i++) { if (taken.has(i)) continue; const dd = hyp(D[i].x - a.x, D[i].y - a.y); if (dd < bd) { bd = dd; bi = i; } }
+    if (bi >= 0) {
+      const gx = W - a.x, gy = GY - a.y, gl2 = hyp(gx, gy) || 1;
+      out[bi] = { x: Math.min(W - 1, a.x + gx / gl2 * 2.0), y: a.y + gy / gl2 * 2.0, role: 'recover', urgent: true };
+      taken.add(bi); claimed.add(a.id);
+    }
+  }
+  /* --- zonal / man marking for the rest --- */
+  const R = (7 + 12 * dp.marking) * KX, w = 0.3 + 0.65 * dp.marking;
+  const order = []; for (let i = 0; i < nOut; i++) order.push(i);
+  order.sort((p, q) => D[p].r - D[q].r);
+  for (const i of order) {
+    if (taken.has(i)) continue;
+    const hx = out[i].x, hy = out[i].y;
+    let best = null, bd = R;
+    for (const a of A) { if (claimed.has(a.id)) continue; const dd = hyp(a.x - hx, a.y - hy); if (dd < bd) { bd = dd; best = a; } }
+    if (best) {
+      claimed.add(best.id);
+      const gx = W - best.x, gy = GY - best.y, g = hyp(gx, gy) || 1;
+      out[i] = { x: lerp(hx, best.x + gx / g * 1.4, w), y: lerp(hy, best.y + gy / g * 1.4, w), role: 'mark', urgent: false };
+    }
+  }
+  return out;
+}
+
+/* where will attacker R be in T seconds if they carry on with their runs */
+function predict(s, R, T) {
+  const q = { x: R.x, y: R.y, vx: R.vx, vy: R.vy }; let wp = R.wp;
+  for (let t = 0; t < T - 1e-6; t += 0.1) {
+    const r = R.runs[wp], now = s.t + t;
+    if (!r || s.passes < r.after || now < s.passTimes[r.after] + r.delay) moveP(q, q.x, q.y, R.speed, 0.1);
+    else { moveP(q, r.x, r.y, R.speed, 0.1); if (hyp(q.x - r.x, q.y - r.y) < 1) wp++; }
+  }
+  return q;
+}
+function pressure(s, P) { let pr = 0; for (let i = 0; i < s.D.length - 1; i++) { const d = hyp(s.D[i].x - P.x, s.D[i].y - P.y); if (d < 4) pr += 1 - d / 4; } return Math.min(pr, 1.5); }
+
+function endSim(s, outcome, info) {
+  if (s.done) return;
+  const b = s.ball; let covers = 0; for (const a of s.A) if (a.x < b.x - 1) covers++;
+  s.done = true;
+  s.res = Object.assign({ outcome, stage: s.stepIdx, t: s.t, x: b.x, y: b.y, xg: s.xg || 0, shotDist: s.shot ? s.shot.dist : null, sx: s.shot ? s.shot.x : null, sy: s.shot ? s.shot.y : null, covers }, info || {});
+}
+
+function doPass(s, st) {
+  const b = s.ball, P = b.holder, R = s.A[st.to - 1], nOut = s.D.length - 1, type = st.type;
+  const pr = pressure(s, P), L = s.lA;
+  let line = -1; for (let i = 0; i < nOut; i++) line = Math.max(line, s.D[i].x);
+  const off = s.pitch.offside !== false && R.x > line + 0.15 && R.x > W / 2 && R.x > P.x + 0.15;
+  s.passes++; s.passTimes[s.passes] = s.t;
+  const d0 = hyp(R.x - P.x, R.y - P.y);
+  const v = (type === 'ground' ? clamp(9 + 0.8 * d0, 12, 26) : type === 'through' ? clamp(8 + 0.7 * d0, 11, 22) : 0) * L.pwr;
+  let tx = R.x, ty = R.y, T = 0;
+  for (let k = 0; k < 3; k++) {
+    const d = hyp(tx - b.x, ty - b.y);
+    T = type === 'lofted' ? clamp(d / (17 * L.pwr) + 0.55, 0.9, 2.8) : d / v;
+    const q = predict(s, R, T);
+    if (type === 'ground') { tx = lerp(R.x, q.x, 0.5); ty = lerp(R.y, q.y, 0.5); }
+    else {
+      tx = q.x; ty = q.y;
+      if (type === 'through') { const l = hyp(q.x - R.x, q.y - R.y); if (l > 1) { tx += (q.x - R.x) / l * 1.6; ty += (q.y - R.y) / l * 1.6; } }
+    }
+  }
+  const d = hyp(tx - b.x, ty - b.y);
+  const sd = (type === 'ground' ? 0.25 + 0.02 * d : type === 'through' ? 0.45 + 0.035 * d : 0.7 + 0.05 * d) * (1 + 0.7 * pr) * L.acc;
+  tx += s.gauss() * sd; ty += s.gauss() * sd;
+  b.holder = null; b.to = R.id; b.from = P.id; b.offside = off; b.passType = type; b.age = 0; b.tx = tx; b.ty = ty;
+  if (type === 'lofted') { b.mode = 'air'; b.air = { x0: b.x, y0: b.y, x1: tx, y1: ty, T, t: 0, dist: hyp(tx - b.x, ty - b.y) }; b.vx = b.vy = 0; }
+  else { b.mode = 'ground'; const dd = hyp(tx - b.x, ty - b.y) || 1; b.vx = (tx - b.x) / dd * v; b.vy = (ty - b.y) / dd * v; }
+  s.events.push({ t: s.t, type: 'pass', from: P.id, to: R.id, kind: type });
+}
+
+function doShot(s) {
+  const b = s.ball, h = b.holder, gk = s.D[s.D.length - 1], nOut = s.D.length - 1;
+  const dist = hyp(W - h.x, GY - h.y), pr = pressure(s, h);
+  const ang = Math.abs(Math.atan2(GY + GW / 2 - h.y, W - h.x) - Math.atan2(GY - GW / 2 - h.y, W - h.x));
+  const header = !!b.header;
+  let xg = 1 / (1 + Math.exp(-(-0.2 + 2.2 * ang - 0.16 * dist - 0.5 * pr)));
+  xg = Math.min(0.65, xg) * (header ? 0.7 : 1);
+  if (W - h.x < 0.5) xg *= 0.5;
+  const side = gk.y > GY ? -1 : 1;
+  const sd = (0.4 + 0.07 * dist + 0.9 * pr + (header ? 0.6 : 0)) * s.lA.acc;
+  const hitY = GY + side * GW * 0.37 + s.gauss() * sd;
+  const over = s.rng() < clamp((0.05 + 0.009 * dist + 0.14 * pr + (header ? 0.08 : 0)) * s.lA.acc, 0, 0.7);
+  const speed = (header ? 17 : 27) * s.lA.pwr, dx = Math.max(0.3, W - h.x), dy = hitY - h.y, dd = hyp(dx, dy);
+  b.holder = null; b.mode = 'shot'; b.vx = dx / dd * speed; b.vy = dy / dd * speed; b.over = over; b.to = null; b.age = 0;
+  s.xg = xg; s.shot = { x: h.x, y: h.y, dist };
+  s.events.push({ t: s.t, type: 'shot', xg });
+}
+
+function gain(s, R, header) {
+  const b = s.ball;
+  if (b.offside) { endSim(s, 'offside', { by: R.id }); return; }
+  s.stepIdx++; b.mode = 'held'; b.holder = R; b.to = null; b.header = !!header; b.vx = b.vy = 0;
+  const st = s.steps[s.stepIdx];
+  s.holdTimer = header && st ? Math.min(st.hold, 0.1) : st ? st.hold : 0.2;
+  s.events.push({ t: s.t, type: 'receive', id: R.id });
+}
+
+function landAir(s) {
+  const b = s.ball, R = s.A[b.to - 1], lx = b.air.x1, ly = b.air.y1;
+  if (lx < 0 || lx > W || ly < 0 || ly > H) { endSim(s, 'out'); return; }
+  const cs = [], dR = hyp(R.x - lx, R.y - ly);
+  if (dR < 2.8) cs.push({ p: R, att: true, sc: s.rng() - dR * 0.12 + 0.45 });
+  const dc = []; for (const d of s.D) { const dist = hyp(d.x - lx, d.y - ly); if (dist < (d.gk ? 5.5 : 2.8)) dc.push({ p: d, att: false, sc: s.rng() * s.lD.gk - dist * 0.12 + (d.gk ? 0.15 : 0) }); } dc.sort((p, q) => q.sc - p.sc); for (const x of dc.slice(0, 2)) cs.push(x);
+  b.x = lx; b.y = ly; b.air = null; b.z = 0;
+  if (!cs.length) { b.mode = 'loose'; b.vx = b.vy = 0; return; }
+  cs.sort((p, q) => q.sc - p.sc);
+  if (cs[0].att) gain(s, R, true); else endSim(s, 'lostAerial', { gk: !!cs[0].p.gk });
+}
+
+function resolveGoal(s) {
+  const b = s.ball, gk = s.D[s.D.length - 1];
+  const yAt = b.y - b.vy * ((b.x - W) / (b.vx || 1)); b.x = W; b.y = yAt;
+  if (b.over || Math.abs(yAt - GY) > GW / 2) { endSim(s, 'offtarget'); return; }
+  const dy = Math.abs(gk.y - yAt);
+  const pSave = clamp(0.93 * Math.exp(-Math.pow(dy / (1.25 * s.lD.gk), 2)) * (b.header ? 1.05 : 1), 0, 0.95);
+  const pGoal = clamp(s.xg * 2.2 * (0.5 + (1 - pSave)) / s.lD.gk / Math.sqrt(s.lA.acc), 0, 0.8);
+  endSim(s, s.rng() < pGoal ? 'goal' : 'saved');
+}
+
+function contest(s, dt) {
+  const b = s.ball, sp = hyp(b.vx, b.vy), cands = [];
+  if (b.mode === 'shot') {
+    for (const d of s.D) {
+      const dist = hyp(d.x - b.x, d.y - b.y);
+      if (d.gk ? dist < 1.7 : dist < 0.75) { const rate = d.gk ? 16 * s.lD.gk : 5 * (0.6 + 0.6 * s.def.aggr) * s.lD.tkl; cands.push({ p: d, pr: 1 - Math.exp(-rate * dt) }); }
+    }
+    let pn = 1; for (const c of cands) pn *= 1 - c.pr;
+    if (cands.length && s.rng() > pn) endSim(s, cands.some(c => c.p.gk) ? 'saved' : 'blocked');
+    return;
+  }
+  const R = s.A[b.to - 1];
+  if (R && b.age > 0.1) { const dist = hyp(R.x - b.x, R.y - b.y); if (dist < 1.4) cands.push({ p: R, att: true, pr: 1 - Math.exp(-14 * clamp(1.35 - sp / 38, 0.45, 1) * dt) }); }
+  for (const d of s.D) {
+    const dist = hyp(d.x - b.x, d.y - b.y);
+    if (dist < (d.gk ? 2.0 : 1.25)) { const rate = (d.gk ? 7 * s.lD.gk : 4 * s.lD.tkl) * clamp(1.4 - sp / 30, 0.35, 1) * (dist > 0.9 ? 0.7 : 1); cands.push({ p: d, att: false, pr: 1 - Math.exp(-rate * dt) }); }
+  }
+  if (!cands.length) return;
+  let pn = 1; for (const c of cands) pn *= 1 - c.pr;
+  if (s.rng() < 1 - pn) {
+    let u = s.rng() * cands.reduce((a, c) => a + c.pr, 0), pick = cands[0];
+    for (const c of cands) { u -= c.pr; if (u <= 0) { pick = c; break; } }
+    if (pick.att) gain(s, pick.p, false); else endSim(s, 'intercepted', { gk: !!pick.p.gk });
+  }
+}
+
+function stepBall(s, dt) {
+  const b = s.ball; b.age = (b.age || 0) + dt;
+  if (b.mode === 'held') {
+    const h = b.holder; b.x = h.x + 0.4; b.y = h.y; b.vx = h.vx; b.vy = h.vy;
+    s.holdTimer -= dt;
+    for (const d of s.D) {
+      if (hyp(d.x - h.x, d.y - h.y) < (d.gk ? 1.6 : 1.25)) {
+        const rate = 1.0 * (0.5 + s.def.aggr) * s.lD.tkl * (d.x < h.x - 0.3 ? 0.5 : 1);
+        if (s.rng() < 1 - Math.exp(-rate * dt)) { endSim(s, 'tackled', { gk: !!d.gk }); return; }
+      }
+    }
+    if (s.holdTimer <= 0) {
+      const st = s.steps[s.stepIdx];
+      if (!st) { endSim(s, 'noshot'); return; }
+      if (st.kind === 'shot' && hyp(W - h.x, GY - h.y) > 14 * KX && s.holdTimer > -4 && !b.header) return; /* carry into range first */
+      if (st.kind === 'shot') doShot(s); else doPass(s, st);
+    }
+    return;
+  }
+  if (b.mode === 'air') {
+    const a = b.air; a.t += dt; const u = Math.min(1, a.t / a.T);
+    b.x = lerp(a.x0, a.x1, u); b.y = lerp(a.y0, a.y1, u); b.z = Math.sin(Math.PI * u) * Math.min(8, a.dist * 0.18);
+    if (u >= 1) landAir(s);
+    return;
+  }
+  b.x += b.vx * dt; b.y += b.vy * dt;
+  if (b.mode === 'ground') { const rx = b.tx - b.x, ry = b.ty - b.y; if (rx * b.vx + ry * b.vy <= 0) { b.x = b.tx; b.y = b.ty; { const sp0 = hyp(b.vx, b.vy) || 1, k = Math.min(3, sp0 * 0.2) / sp0; b.vx *= k; b.vy *= k; } b.mode = 'loose'; } }
+  else if (b.mode === 'loose') { const sp = hyp(b.vx, b.vy); if (sp > 0) { const ns = Math.max(0, sp - 2.5 * dt); b.vx *= ns / sp; b.vy *= ns / sp; } }
+  if (b.mode === 'shot') {
+    contest(s, dt); if (s.done) return;
+    if (b.x >= W) resolveGoal(s);
+    return;
+  }
+  if (b.x < 0 || b.x > W || b.y < 0 || b.y > H) { endSim(s, 'out'); return; }
+  contest(s, dt);
+}
+
+function stepSim(s, dt) {
+  if (s.done) return; setPitch(s.pitch);
+  s.t += dt;
+  const tg = computeTargets(s);
+  for (let i = 0; i < s.D.length; i++) {
+    const d = s.D[i], g = tg[i];
+    if (s.t >= d.nextDec) { d.tx = g.x; d.ty = g.y; d.urgent = !!g.urgent; d.role = g.role; d.nextDec = s.t + d.react * (g.urgent ? 0.5 : 1) + 0.03; }
+    moveP(d, d.tx, d.ty, d.speed * (d.urgent ? 1 : 0.72), dt);
+  }
+  const b = s.ball;
+  for (const a of s.A) {
+    let tx = a.x, ty = a.y, sp = a.speed;
+    const r = a.runs[a.wp];
+    if (r && s.passes >= r.after && s.t >= s.passTimes[r.after] + r.delay) { tx = r.x; ty = r.y; if (hyp(a.x - r.x, a.y - r.y) < 1) a.wp++; }
+    if (b.holder === a) {
+      sp *= 0.85;
+      const nst = s.steps[s.stepIdx], active = r && s.passes >= r.after && s.t >= s.passTimes[r.after] + r.delay;
+      if (nst && nst.kind === 'shot' && !active) { tx = W - 8 * KX; ty = clamp(a.y, GY - 12 * KY, GY + 12 * KY) * 0.7 + GY * 0.3; }
+    }
+    if (b.to === a.id && (b.mode === 'ground' || b.mode === 'loose' || b.mode === 'air')) {
+      const bx = b.mode === 'air' ? b.air.x1 : b.mode === 'loose' ? b.x : b.tx, by = b.mode === 'air' ? b.air.y1 : b.mode === 'loose' ? b.y : b.ty;
+      if (hyp(a.x - bx, a.y - by) < 9) { tx = bx; ty = by; }
+    }
+    moveP(a, tx, ty, sp, dt);
+  }
+  stepBall(s, dt);
+  if (s.record) { s.trail.push({ x: b.x, y: b.y, z: b.z || 0 }); if (s.trail.length > 60) s.trail.shift(); }
+  if (!s.done && s.t > 16) endSim(s, 'timeout');
+}
+
+function runOne(play, def, seed, dt, o) { const s = createSim(play, def, seed, o); dt = dt || 0.04; while (!s.done) stepSim(s, dt); return s.res; }
+function runBatch(play, def, n, seed0, o) { const out = []; for (let i = 0; i < n; i++) out.push(runOne(play, def, (seed0 + i * 7919) >>> 0, 0.04, o)); return out; }
+
+const SHOT_OUT = ['goal', 'saved', 'offtarget', 'blocked'];
+function aggregate(results) {
+  const n = results.length, cnt = {}, byStage = {};
+  let xg = 0, covSum = 0, covN = 0, tShot = 0, shotN = 0, dSum = 0, xgShot = 0, tAll = 0;
+  for (const r of results) {
+    cnt[r.outcome] = (cnt[r.outcome] || 0) + 1;
+    const st = byStage[r.stage] || (byStage[r.stage] = {}); st[r.outcome] = (st[r.outcome] || 0) + 1;
+    xg += r.xg || 0; tAll += r.t;
+    if (SHOT_OUT.includes(r.outcome)) { shotN++; tShot += r.t; dSum += r.shotDist; xgShot += r.xg; }
+    else if (r.outcome !== 'noshot' && r.outcome !== 'timeout') { covSum += r.covers; covN++; }
+  }
+  const c = k => (cnt[k] || 0) / n;
+  return { n, cnt, byStage, xgPerRun: xg / n, shotRate: shotN / n, goalRate: c('goal'), avgShotXg: shotN ? xgShot / shotN : 0,
+           avgTShot: shotN ? tShot / shotN : 0, avgShotDist: shotN ? dSum / shotN : 0, lostRate: 1 - shotN / n - c('noshot') - c('timeout'),
+           avgCover: covN ? covSum / covN : 0, rate: c, avgT: tAll / n };
+}
+
+root.Sim = { FORMATS, FORMATIONS, DEFENCES, AGES, TIERS, GENDERS, levelMods, sanitizeSteps, createSim, stepSim, runOne, runBatch, aggregate, previewDefence, mulberry32, SHOT_OUT };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+'use strict';
+/* Starter plays. runs: {x,y,after (pass number that triggers it, 0 = kick-off), delay (s after trigger)} */
+(function (root) {
+const BASE = [
+  [1, 38, 27, 'CB'], [2, 38, 41, 'CB'], [3, 52, 9, 'LB'], [4, 52, 59, 'RB'], [5, 55, 34, 'DM'],
+  [6, 60, 23, 'CM'], [7, 60, 45, 'CM'], [8, 68, 10, 'LW'], [9, 66, 34, 'ST'], [10, 68, 58, 'RW'],
+];
+function mk(name, desc, start, steps, tweaks) {
+  const att = BASE.map(([id, x, y, role]) => ({ id, x, y, role, runs: [] }));
+  for (const id in tweaks) {
+    const t = tweaks[id], a = att[id - 1];
+    if (t.pos) { a.x = t.pos[0]; a.y = t.pos[1]; }
+    if (t.runs) a.runs = t.runs.map(r => ({ x: r[0], y: r[1], after: r[2] || 0, delay: r[3] || 0 }));
+  }
+  return { name, desc, start, steps, att };
+}
+const P = (to, type, hold) => ({ kind: 'pass', to, type: type || 'ground', hold: hold == null ? 0.35 : hold });
+const SHOT = hold => ({ kind: 'shot', hold: hold == null ? 0.15 : hold });
+
+const PLAYS = {
+  through: mk('Through ball in behind', 'DM plays it short to a CM, who threads a through ball for the striker timing his run off the last defender.',
+    5, [P(6, 'ground', .3), P(9, 'through', .3), SHOT(.1)],
+    { 9: { runs: [[92, 33, 1, 0.45]] }, 8: { runs: [[80, 14, 0, 0.2]] }, 10: { runs: [[80, 54, 0, 0.2]] }, 7: { runs: [[70, 44, 0]] } }),
+  oneTwo: mk('One-two (wall pass)', 'CM plays into the striker\'s feet and spins in behind for the return pass.',
+    7, [P(9, 'ground', .3), P(7, 'through', .3), SHOT(.1)],
+    { 9: { pos: [70, 34] }, 7: { runs: [[88, 40, 1, 0.25]] }, 8: { runs: [[84, 14, 1]] }, 10: { runs: [[84, 56, 1]] } }),
+  overlap: mk('Overlap & cross', 'Switch to the right wing, full-back overlaps, whipped cross to the striker with the left winger arriving at the back post.',
+    7, [P(10, 'ground', .3), P(4, 'through', .35), P(9, 'lofted', .4), SHOT(.1)],
+    { 10: { pos: [70, 56] }, 4: { runs: [[86, 63, 1]] }, 9: { runs: [[97, 33, 2, 0.1]] }, 8: { runs: [[96, 20, 2, 0.2]] }, 6: { runs: [[84, 36, 2, 0.4]] } }),
+  longBall: mk('Long ball + lay-off', 'Centre-back goes long to the target man, who lays it off for a midfielder; winger bursts in behind for the through ball.',
+    1, [P(9, 'lofted', .4), P(6, 'ground', .2), P(8, 'through', .25), SHOT(.1)],
+    { 9: { pos: [64, 34], runs: [[70, 34, 0]] }, 6: { pos: [62, 26], runs: [[68, 28, 0]] }, 8: { pos: [66, 10], runs: [[90, 14, 2, 0.2]] }, 7: { runs: [[74, 40, 1]] }, 10: { runs: [[84, 56, 2]] } }),
+  switchPlay: mk('Switch of play', 'Cross-field ball to the weak side where the right winger is isolated, then a diagonal pass for the striker.',
+    6, [P(10, 'lofted', .35), P(9, 'through', .35), SHOT(.1)],
+    { 10: { pos: [72, 60], runs: [[80, 58, 0]] }, 9: { runs: [[88, 38, 1, 0.55]] }, 8: { runs: [[80, 16, 1]] }, 7: { runs: [[72, 44, 1]] } }),
+};
+/* Adapt an 11v11 starter play to n outfield players on an L x Wd pitch: keep the players the play actually uses, rescale coordinates */
+root.buildPlay = function (key, n, L, Wd) {
+  const p = JSON.parse(JSON.stringify(PLAYS[key])), kx = L / 105, ky = Wd / 68;
+  const chain = [p.start]; p.steps.forEach(s => { if (s.kind === 'pass' && !chain.includes(s.to)) chain.push(s.to); });
+  const runners = p.att.filter(a => a.runs.length && !chain.includes(a.id)).map(a => a.id);
+  const rest = [1, 2, 4, 3, 5, 6, 7, 8, 9, 10].filter(i => !chain.includes(i) && !runners.includes(i));
+  const keep = chain.concat(runners, rest).slice(0, n).sort((a, b) => a - b), map = {}; keep.forEach((o, i) => map[o] = i + 1);
+  p.att = keep.map(o => { const a = p.att[o - 1]; return { id: map[o], role: a.role, x: a.x * kx, y: a.y * ky, runs: a.runs.map(r => ({ x: r.x * kx, y: r.y * ky, after: r.after, delay: r.delay })) }; });
+  p.start = map[p.start]; p.steps.forEach(s => { if (s.kind === 'pass') s.to = map[s.to]; });
+  return p;
+};
+root.PLAYS = PLAYS;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+'use strict';
+(function () {
+const { DEFENCES, FORMATIONS, FORMATS } = Sim; let W = 105, H = 68, GY = 34;
+const $ = id => document.getElementById(id);
+const clone = o => JSON.parse(JSON.stringify(o));
+const pct = v => Math.round(v * 100) + '%';
+const OUT = { goal: ['Goal', '#2fbf71'], saved: ['Saved', '#e8c547'], offtarget: ['Off target', '#8a93a0'], blocked: ['Blocked', '#f0883e'], intercepted: ['Intercepted', '#e5534b'],
+  tackled: ['Tackled', '#b3261e'], offside: ['Offside', '#a371f7'], out: ['Out of play', '#5b7a99'], lostAerial: ['Lost aerial duel', '#a0663c'], noshot: ['No shot', '#555'], timeout: ['Timed out', '#444'] };
+const LOST = ['intercepted', 'tackled', 'offside', 'out', 'lostAerial'];
+const TRIG = ['#ffffff', '#ffd84d', '#ff9f43', '#ff6b9d', '#c792ea', '#4dd0e1'];
+const TIER_LABEL = { LSL: 'LSL', LDIR: 'LDIR', LDP: 'LDP', PLSJQ: 'PLSJQ / LSPRO' };
+
+const S = { playKey: 'through', play: clone(PLAYS.through), def: clone(DEFENCES.midBlock), defKey: 'midBlock', tool: 'move', sel: 5, drag: null, anim: null,
+  fmt: '11v11', pitch: Object.assign({}, FORMATS['11v11'], { offside: true }), mc: null, table: null, running: false, lvlA: { age: 'Senior', tier: 'LDP', gender: 'boys' }, lvlD: { age: 'Senior', tier: 'LDP', gender: 'boys' }, prev: null };
+
+/* ---------------- canvas ---------------- */
+const cv = $('pitch'), ctx = cv.getContext('2d'); let sc = 10;
+function resize() {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth || 800; cv.width = Math.round(w * dpr);
+  const hpx = w * (H + 6) / (W + 6); cv.style.height = hpx + 'px'; cv.height = Math.round(hpx * dpr); sc = cv.width / (W + 6); draw();
+}
+window.addEventListener('resize', resize);
+const px = x => (x + 3) * sc, py = y => (y + 3) * sc;
+function toM(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * (W + 6) - 3, y: (e.clientY - r.top) / r.height * (H + 6) - 3 }; }
+
+function drawPitch() {
+  const p = S.pitch, G = p.gw / 2, sw = W / 15;
+  ctx.fillStyle = '#2b7a4b'; ctx.fillRect(0, 0, cv.width, cv.height);
+  for (let i = 0; i < 15; i++) { if (i % 2) { ctx.fillStyle = 'rgba(0,0,0,.07)'; ctx.fillRect(px(i * sw), py(0), sw * sc, H * sc); } }
+  ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = Math.max(1.5, .17 * sc); ctx.fillStyle = 'rgba(255,255,255,.8)';
+  const R = (x, y, w, h) => ctx.strokeRect(px(x), py(y), w * sc, h * sc);
+  R(0, 0, W, H); ctx.beginPath(); ctx.moveTo(px(W / 2), py(0)); ctx.lineTo(px(W / 2), py(H)); ctx.stroke();
+  ctx.beginPath(); ctx.arc(px(W / 2), py(GY), p.circle * sc, 0, 7); ctx.stroke();
+  ctx.beginPath(); ctx.arc(px(W / 2), py(GY), .35 * sc, 0, 7); ctx.fill();
+  R(0, GY - p.box[1] / 2, p.box[0], p.box[1]); R(W - p.box[0], GY - p.box[1] / 2, p.box[0], p.box[1]); R(0, GY - p.six[1] / 2, p.six[0], p.six[1]); R(W - p.six[0], GY - p.six[1] / 2, p.six[0], p.six[1]);
+  const an = Math.acos(Math.max(-1, Math.min(1, (p.box[0] - p.spot) / p.circle)));
+  ctx.beginPath(); ctx.arc(px(p.spot), py(GY), p.circle * sc, -an, an); ctx.stroke(); ctx.beginPath(); ctx.arc(px(W - p.spot), py(GY), p.circle * sc, Math.PI - an, Math.PI + an); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(px(W), py(GY - G), 2 * sc, p.gw * sc); ctx.fillRect(px(-2), py(GY - G), 2 * sc, p.gw * sc);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, .3 * sc); ctx.strokeRect(px(W), py(GY - G), 2 * sc, p.gw * sc);
+  ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.font = `${Math.round(sc * 1.6)}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('ATTACKING →', px(W / 2), py(H + 2.2));
+}
+function dot(x, y, r, fill, stroke, label, lc) {
+  ctx.beginPath(); ctx.arc(px(x), py(y), r, 0, 7); ctx.fillStyle = fill; ctx.fill();
+  if (stroke) { ctx.lineWidth = 2; ctx.strokeStyle = stroke; ctx.stroke(); }
+  if (label != null) { ctx.fillStyle = lc || '#fff'; ctx.font = `600 ${Math.round(r * 1.05)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, px(x), py(y) + 1); }
+}
+function arrow(x0, y0, x1, y1, col, w, dash) {
+  const a = Math.atan2(y1 - y0, x1 - x0), hs = Math.max(7, 1.1 * sc);
+  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = w; ctx.setLineDash(dash || []);
+  ctx.beginPath(); ctx.moveTo(px(x0), py(y0)); ctx.lineTo(px(x1) - Math.cos(a) * hs * .6, py(y1) - Math.sin(a) * hs * .6); ctx.stroke(); ctx.setLineDash([]);
+  ctx.beginPath(); ctx.moveTo(px(x1), py(y1)); ctx.lineTo(px(x1) - hs * Math.cos(a - .4), py(y1) - hs * Math.sin(a - .4)); ctx.lineTo(px(x1) - hs * Math.cos(a + .4), py(y1) - hs * Math.sin(a + .4)); ctx.closePath(); ctx.fill();
+}
+function locAt(id, k) { const a = S.play.att[id - 1]; let p = { x: a.x, y: a.y }; for (const r of a.runs) if (r.after <= k) p = r; return p; }
+
+function drawDesign() {
+  const pl = S.play, steps = Sim.sanitizeSteps(pl), R = Math.max(9, 1.15 * sc);
+  if (!S.prev) S.prev = Sim.previewDefence(pl, S.def, S.pitch);
+  for (const d of S.prev) dot(d.x, d.y, R * .8, d.gk ? 'rgba(232,197,71,.35)' : 'rgba(229,83,75,.32)');
+  if (S.mc && $('p-ana').classList.contains('act') === false || S.mc) {
+    for (const r of S.mc.res) {
+      if (r.outcome === 'noshot' || r.outcome === 'timeout') continue;
+      const col = OUT[r.outcome][1], x = r.sx != null ? r.sx : r.x, y = r.sx != null ? r.sy : r.y;
+      ctx.globalAlpha = r.outcome === 'goal' ? .9 : .28; dot(x, y, r.outcome === 'goal' ? R * .35 : R * .25, col);
+    } ctx.globalAlpha = 1;
+  }
+  for (const a of pl.att) {   // runs
+    let px0 = a.x, py0 = a.y;
+    for (const r of a.runs) { const c = TRIG[Math.min(r.after, TRIG.length - 1)]; arrow(px0, py0, r.x, r.y, c, Math.max(2, .22 * sc), [8, 5]); if (r.delay > 0) { ctx.fillStyle = c; ctx.font = `${Math.round(sc * .95)}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('+' + r.delay + 's', px((px0 + r.x) / 2), py((py0 + r.y) / 2) - 5); } px0 = r.x; py0 = r.y; }
+    if (a.id === S.sel) for (const r of a.runs) { ctx.fillStyle = '#fff'; ctx.fillRect(px(r.x) - 4, py(r.y) - 4, 8, 8); }
+  }
+  steps.forEach((st, i) => {   // passes
+    const a = locAt(st.from, i);
+    if (st.kind === 'shot') { arrow(a.x, a.y, W - 1, GY + (a.y > GY ? 1.5 : -1.5), '#ffd84d', Math.max(3, .35 * sc)); return; }
+    const b = locAt(st.to, i + 1), col = '#7fd7ff', w = Math.max(2.5, .3 * sc);
+    if (st.type === 'lofted') { ctx.setLineDash([2, 6]); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(px(a.x), py(a.y)); ctx.quadraticCurveTo(px((a.x + b.x) / 2), py((a.y + b.y) / 2) - 5 * sc, px(b.x), py(b.y)); ctx.stroke(); ctx.setLineDash([]); arrow(b.x - (b.x - a.x) * .02, b.y, b.x, b.y, col, 1); }
+    else arrow(a.x, a.y, b.x, b.y, col, w, st.type === 'through' ? [10, 6] : null);
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 - (st.type === 'lofted' ? 2.5 : 0);
+    dot(mx, my, R * .55, '#0e5a7a', '#7fd7ff', i + 1);
+  });
+  for (const a of pl.att) {
+    dot(a.x, a.y, R, '#3b82f6', a.id === S.sel ? '#fff' : '#1d4ed8', a.id);
+    if (a.id === pl.start) { ctx.beginPath(); ctx.arc(px(a.x) + R * .9, py(a.y) - R * .9, R * .38, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke(); }
+  }
+}
+function drawAnim() {
+  const s = S.anim.sim, R = Math.max(9, 1.15 * sc);
+  for (const a of s.A) dot(a.x, a.y, R, '#3b82f6', '#1d4ed8', a.id);
+  for (const d of s.D) dot(d.x, d.y, R, d.gk ? '#e8c547' : '#e5534b', d.gk ? '#8a6d00' : '#a02a24');
+  ctx.beginPath(); s.trail.forEach((p, i) => { i ? ctx.lineTo(px(p.x), py(p.y) - p.z * sc * .5) : ctx.moveTo(px(p.x), py(p.y) - p.z * sc * .5); }); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; ctx.stroke();
+  const b = s.ball; ctx.beginPath(); ctx.arc(px(b.x), py(b.y), R * .22 + 1, 0, 7); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fill();
+  dot(b.x, b.y - (b.z || 0) * .5, R * .36 + (b.z || 0) * .6, '#fff', '#000');
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(px(0), py(-3), 9 * sc, 2.4 * sc); ctx.fillStyle = '#fff'; ctx.font = `${Math.round(sc * 1.4)}px system-ui`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(s.t.toFixed(1) + ' s', px(.4), py(-1.8));
+  if (s.done) { const r = s.res, c = OUT[r.outcome][1]; ctx.beginPath(); ctx.arc(px(r.x), py(r.y), R * 1.7, 0, 7); ctx.strokeStyle = c; ctx.lineWidth = 4; ctx.stroke(); }
+}
+function draw() { drawPitch(); S.anim ? drawAnim() : drawDesign(); ctx.textBaseline = 'alphabetic'; }
+
+/* ---------------- state changes ---------------- */
+function changed(keepMc) {
+  S.prev = null; if (!keepMc) { S.mc = null; S.table = null; renderAna(); }
+  renderPlayPanel(); draw();
+}
+function fixSteps() {
+  let cur = S.play.start;
+  for (const st of S.play.steps) { if (st.kind !== 'pass') continue; if (st.to === cur) st.to = S.play.att.map(a => a.id).find(i => i !== cur); cur = st.to; }
+}
+const passCount = () => S.play.steps.filter(s => s.kind === 'pass').length;
+
+/* ---------------- pointer interaction ---------------- */
+cv.addEventListener('pointerdown', e => {
+  if (S.anim) return; const m = toM(e), pl = S.play;
+  const sel = pl.att[S.sel - 1];
+  for (let i = 0; i < sel.runs.length; i++) if (Math.hypot(sel.runs[i].x - m.x, sel.runs[i].y - m.y) < 1.8) { S.drag = { t: 'wp', i }; cv.setPointerCapture(e.pointerId); return; }
+  let hit = null, bd = 2.2; for (const a of pl.att) { const d = Math.hypot(a.x - m.x, a.y - m.y); if (d < bd) { bd = d; hit = a; } }
+  if (hit) { S.sel = hit.id; if (S.tool === 'move') { S.drag = { t: 'pl', id: hit.id }; cv.setPointerCapture(e.pointerId); } draw(); renderPlayPanel(); return; }
+  if (S.tool === 'draw') {
+    sel.runs.push({ x: Math.max(0, Math.min(W, m.x)), y: Math.max(0, Math.min(H, m.y)), after: +$('trig').value, delay: Math.max(0, +$('delay').value || 0) });
+    sel.runs.sort((a, b) => a.after - b.after); changed();
+  }
+});
+cv.addEventListener('pointermove', e => {
+  if (!S.drag) return; const m = toM(e), x = Math.max(0, Math.min(W, m.x)), y = Math.max(0, Math.min(H, m.y));
+  if (S.drag.t === 'pl') { const a = S.play.att[S.drag.id - 1]; a.x = x; a.y = y; } else { const r = S.play.att[S.sel - 1].runs[S.drag.i]; r.x = x; r.y = y; }
+  S.prev = null; draw();
+});
+cv.addEventListener('pointerup', () => { if (S.drag) { S.drag = null; changed(); } });
+cv.addEventListener('dblclick', e => { const m = toM(e), sel = S.play.att[S.sel - 1]; const i = sel.runs.findIndex(r => Math.hypot(r.x - m.x, r.y - m.y) < 1.8); if (i >= 0) { sel.runs.splice(i, 1); changed(); } });
+
+function setTool(t) { S.tool = t; $('tMove').classList.toggle('on', t === 'move'); $('tDraw').classList.toggle('on', t === 'draw'); cv.style.cursor = t === 'draw' ? 'crosshair' : 'grab';
+  $('hint').textContent = t === 'draw' ? `Click empty pitch to add run points for player ${S.sel}. Choose when the run starts (and a delay) above. Double-click a point to delete it.` : 'Drag players or run points to reposition them. Click a player to select. Double-click a run point to delete it.'; }
+$('tMove').onclick = () => setTool('move'); $('tDraw').onclick = () => setTool('draw');
+$('btnUndo').onclick = () => { S.play.att[S.sel - 1].runs.pop(); changed(); };
+$('btnClear').onclick = () => { S.play.att[S.sel - 1].runs = []; changed(); };
+
+/* ---------------- Play panel ---------------- */
+function renderTpls() {
+  $('tpls').innerHTML = Object.entries(PLAYS).map(([k, p]) => `<button data-k="${k}" class="${k === S.playKey ? 'on' : ''}"><b>${p.name}</b><small>${p.desc}</small></button>`).join('');
+  $('tpls').querySelectorAll('button').forEach(b => b.onclick = () => { S.playKey = b.dataset.k; S.play = buildPlay(b.dataset.k, FORMATS[S.fmt].n, S.pitch.L, S.pitch.Wd); S.sel = S.play.start; stopAnim(); changed(); renderTpls(); });
+}
+function sel(opts, val, attrs) { return `<select ${attrs}>${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(val) ? 'selected' : ''}>${l}</option>`).join('')}</select>`; }
+const PLAYER_OPTS = () => S.play.att.map(a => [a.id, `${a.id} · ${a.role}`]);
+function renderPlayPanel() {
+  const pl = S.play; fixSteps();
+  $('startSel').innerHTML = PLAYER_OPTS().map(([v, l]) => `<option value="${v}" ${v === pl.start ? 'selected' : ''}>${l}</option>`).join('');
+  const tr = $('trig'), cur = tr.value || '0'; let o = '<option value="0">Kick-off</option>'; for (let k = 1; k <= Math.max(1, passCount()); k++) o += `<option value="${k}">Pass ${k} is hit</option>`; tr.innerHTML = o; tr.value = cur <= Math.max(1, passCount()) ? cur : '0';
+  let from = pl.start;
+  $('steps').innerHTML = pl.steps.map((st, i) => {
+    if (st.kind === 'shot') return `<div class="step"><span class="n">${i + 1}</span>Shot by <b>${from}</b><label>hold</label><input type="number" min="0" max="3" step=".05" value="${st.hold}" data-i="${i}" data-f="hold"><button class="x" data-i="${i}" data-f="del">✕</button></div>`;
+    const h = `<div class="step"><span class="n">${i + 1}</span><b>${from}</b> → ${sel(PLAYER_OPTS().filter(([v]) => v !== from), st.to, `data-i="${i}" data-f="to"`)}${sel([['ground', 'Ground'], ['through', 'Through'], ['lofted', 'Lofted']], st.type, `data-i="${i}" data-f="type"`)}<label>hold</label><input type="number" min="0" max="3" step=".05" value="${st.hold}" data-i="${i}" data-f="hold"><button class="x" data-i="${i}" data-f="del">✕</button></div>`;
+    from = st.to; return h;
+  }).join('') || '<div class="note">No steps yet — add a pass or a shot.</div>';
+  $('steps').querySelectorAll('[data-f]').forEach(el => el.onchange = el.onclick = ev => {
+    const i = +el.dataset.i, f = el.dataset.f; if (ev.type === 'click' && f !== 'del') return;
+    if (f === 'del') pl.steps.splice(i, 1); else pl.steps[i][f] = f === 'hold' ? Math.max(0, +el.value || 0) : f === 'to' ? +el.value : el.value;
+    changed();
+  });
+}
+$('startSel').onchange = e => { S.play.start = +e.target.value; changed(); };
+$('addPass').onclick = () => { const st = S.play.steps; if (st.length && st[st.length - 1].kind === 'shot') st.pop(); let cur = S.play.start; for (const s of st) if (s.kind === 'pass') cur = s.to; st.push({ kind: 'pass', to: S.play.att.map(a => a.id).reverse().find(i => i !== cur), type: 'ground', hold: .35 }); changed(); };
+$('addShot').onclick = () => { const st = S.play.steps; if (!st.length || st[st.length - 1].kind !== 'shot') st.push({ kind: 'shot', hold: .15 }); changed(); };
+$('rmStep').onclick = () => { S.play.steps.pop(); changed(); };
+
+/* ---------------- Defence panel ---------------- */
+const SLIDERS = [['line', 'Back-line height (m from own goal)', 0, 0, 1], ['press', 'Pressing intensity', 0, 1, .05], ['compact', 'Compactness', 0, 1, .05], ['marking', 'Man-marking (vs zonal)', 0, 1, .05], ['aggr', 'Tackle aggression', 0, 1, .05]];
+function renderDef() {
+  $('defPresets').innerHTML = Object.entries(DEFENCES).map(([k, d]) => `<button data-k="${k}" class="${S.defKey === k ? 'on' : ''}">${d.name}</button>`).join('') + (S.defKey === 'custom' ? '<button class="on">Custom</button>' : '');
+  $('defPresets').querySelectorAll('button[data-k]').forEach(b => b.onclick = () => { S.defKey = b.dataset.k; S.def = presetDef(b.dataset.k); renderDef(); changed(); });
+  $('formSel').innerHTML = Object.keys(FORMATIONS).filter(k => FORMATIONS[k].length === FORMATS[S.fmt].n).map(f => `<option ${f === S.def.formation ? 'selected' : ''}>${f}</option>`).join('');
+  $('sliders').innerHTML = SLIDERS.map(([k, l, mn, mx, st]) => { if (k === 'line') { const kx = S.pitch.L / 105; mn = Math.round(15 * kx); mx = Math.round(65 * kx); } return `<div class="row"><div class="lab"><span>${l}</span><span id="v_${k}">${S.def[k]}</span></div><input type="range" min="${mn}" max="${mx}" step="${st}" value="${S.def[k]}" data-k="${k}"></div>`; }).join('');
+  $('sliders').querySelectorAll('input').forEach(i => i.oninput = () => { S.def[i.dataset.k] = +i.value; $('v_' + i.dataset.k).textContent = i.value; S.defKey = 'custom'; changed(); });
+  $('trap').checked = S.def.trap;
+}
+$('formSel').onchange = e => { S.def.formation = e.target.value; S.defKey = 'custom'; renderDef(); changed(); };
+$('trap').onchange = e => { S.def.trap = e.target.checked; S.defKey = 'custom'; renderDef(); changed(); };
+
+/* ---------------- Level panel ---------------- */
+const AGE_L = Object.keys(Sim.AGES).map(a => [a, a]), TIER_L = Object.keys(Sim.TIERS).map(t => [t, TIER_LABEL[t]]), GEN_L = [['boys', 'Boys'], ['girls', 'Girls']];
+function renderLvl() {
+  for (const [id, obj] of [['lvA', 'lvlA'], ['lvD', 'lvlD']]) {
+    const L = S[obj];
+    $(id).innerHTML = `<label>Age group</label>${sel(AGE_L, L.age, `data-o="${obj}" data-f="age"`)}<label>Competition level</label>${sel(TIER_L, L.tier, `data-o="${obj}" data-f="tier"`)}<label>Category</label>${sel(GEN_L, L.gender, `data-o="${obj}" data-f="gender"`)}`;
+  }
+  document.querySelectorAll('#p-lvl select[data-o]').forEach(el => el.onchange = () => { S[el.dataset.o][el.dataset.f] = el.value; if (el.dataset.o === 'lvlA' && el.dataset.f === 'age') { S.lvlD.age = S.lvlA.age; renderLvl(); suggestForAge(); return; } renderLvl(); changed(); });
+  const f = m => `pace ×${m.spd.toFixed(2)} · pass/shot error ×${m.acc.toFixed(2)} · reaction ×${m.react.toFixed(2)} · tackling ×${m.tkl.toFixed(2)} · keeper ×${m.gk.toFixed(2)} · ball speed ×${m.pwr.toFixed(2)}`;
+  $('lvSummary').innerHTML = `<b style="color:#7fb0ff">Your team:</b> ${f(Sim.levelMods(S.lvlA))}<br><b style="color:#ff8b84">Opponent:</b> ${f(Sim.levelMods(S.lvlD))}`;
+}
+$('mirror').onclick = () => { S.lvlD = clone(S.lvlA); renderLvl(); changed(); };
+
+/* ---------------- Format & pitch ---------------- */
+const AGE_FORMAT = { U9: '7v7', U10: '7v7', U11: '9v9', U12: '9v9', U13: '11v11', U14: '11v11', U15: '11v11', U16: '11v11', U18: '11v11', Senior: '11v11' };
+const AGE_PITCH = { U13: [90, 58], U14: [95, 60], U15: [100, 64], U16: [100, 64], U18: [105, 68], Senior: [105, 68] };
+function presetDef(k) {
+  const d = clone(DEFENCES[k]), n = S.fmt === '11v11' ? null : S.fmt.split('v')[0];
+  if (d.fm && d.fm[n]) d.formation = d.fm[n]; delete d.fm; d.line = Math.round(d.line * S.pitch.L / 105); return d;
+}
+function setFormat(fmt, L, Wd, gw, off) {
+  const f = FORMATS[fmt], same = fmt === S.fmt, old = S.pitch;
+  const np = Object.assign({}, f, { L: Math.max(30, Math.min(120, +L || (same ? old.L : f.L))), Wd: Math.max(20, Math.min(90, +Wd || (same ? old.Wd : f.Wd))),
+    gw: +gw || (same ? old.gw : f.gw), offside: off != null ? off : (same ? old.offside : fmt !== '7v7') });
+  S.fmt = fmt; S.pitch = np; W = np.L; H = np.Wd; GY = H / 2;
+  if (same) {
+    const kx = np.L / old.L, ky = np.Wd / old.Wd;
+    S.play.att.forEach(a => { a.x *= kx; a.y *= ky; a.runs.forEach(r => { r.x *= kx; r.y *= ky; }); }); S.def.line = Math.round(S.def.line * kx);
+  } else {
+    S.play = buildPlay(S.playKey, f.n, np.L, np.Wd); S.sel = S.play.start;
+    const k = S.defKey === 'custom' ? 'midBlock' : S.defKey; S.defKey = k; S.def = presetDef(k);
+  }
+  stopAnim(); renderFormat(); renderDef(); changed(); resize();
+}
+function renderFormat() {
+  const p = S.pitch; $('fmtSel').value = S.fmt; $('pL').value = p.L; $('pW').value = p.Wd; $('pG').value = p.gw; $('offOn').checked = p.offside;
+  $('fmtInfo').textContent = `${S.fmt}: ${FORMATS[S.fmt].n} outfield players + keeper per side on ${p.L} × ${p.Wd} m.`;
+}
+$('fmtSel').onchange = e => setFormat(e.target.value);
+['pL', 'pW', 'pG'].forEach(id => $(id).onchange = () => setFormat(S.fmt, $('pL').value, $('pW').value, $('pG').value));
+$('offOn').onchange = e => { S.pitch.offside = e.target.checked; changed(); };
+function suggestForAge() {
+  const a = S.lvlA.age, pp = AGE_PITCH[a], fmt = AGE_FORMAT[a]; setFormat(fmt, pp && pp[0], pp && pp[1], null, fmt !== '7v7');
+  $('banner').innerHTML = `<span style="color:var(--mu)">Format set to <b>${fmt}</b> on ${S.pitch.L} × ${S.pitch.Wd} m for ${a}. Opponent set to the same age. Adjust in the <b>Level &amp; pitch</b> tab if your league differs.</span>`;
+}
+$('suggest').onclick = suggestForAge;
+
+/* ---------------- tabs ---------------- */
+function showTab(t) { document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('act', b.dataset.t === t)); ['play', 'def', 'lvl', 'ana'].forEach(k => $('p-' + k).classList.toggle('act', k === t)); }
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.t));
+
+/* ---------------- animation ---------------- */
+const MSG = { goal: r => `⚽ <b style="color:#2fbf71">GOAL!</b> xG ${r.xg.toFixed(2)}`, saved: r => `🧤 <b style="color:#e8c547">Saved</b> — keeper denies it (xG ${r.xg.toFixed(2)})`, offtarget: r => `<b style="color:#8a93a0">Off target</b> — wide or over (xG ${r.xg.toFixed(2)})`,
+  blocked: () => `<b style="color:#f0883e">Shot blocked</b> by a defender`, intercepted: (r, s) => `<b style="color:#e5534b">Pass ${r.stage + 1} intercepted</b> ${r.gk ? 'by the keeper' : 'by a defender'}`, tackled: (r, s) => `<b style="color:#e5534b">Tackled</b> — player ${s.steps[r.stage] ? s.steps[r.stage].from : ''} lost the ball`,
+  offside: r => `🚩 <b style="color:#a371f7">Offside</b> — runner (${r.by}) was ahead of the last defender when the pass was played`, out: () => `<b style="color:#5b7a99">Pass ran out of play</b>`, lostAerial: r => `<b style="color:#c9894f">Lost the aerial duel</b> ${r.gk ? '— keeper claimed it' : ''}`,
+  noshot: () => 'Play finished without a shot', timeout: () => 'Attack stalled and timed out' };
+let raf = 0;
+function startAnim(def, seed) {
+  stopAnim(); const s = Sim.createSim(S.play, def || S.def, seed || (Math.random() * 1e9) | 0, { record: true, lvlA: S.lvlA, lvlD: S.lvlD, pitch: S.pitch });
+  S.anim = { sim: s, acc: 0, last: performance.now(), seed: seed, def: def || S.def }; $('banner').innerHTML = 'Simulating…';
+  const loop = now => {
+    const a = S.anim; if (!a) return; const sp = 1; a.acc += Math.min(.1, (now - a.last) / 1000) * sp; a.last = now;
+    while (a.acc >= .02 && !a.sim.done) { Sim.stepSim(a.sim, .02); a.acc -= .02; }
+    draw();
+    if (a.sim.done) { const r = a.sim.res; $('banner').innerHTML = `${MSG[r.outcome](r, a.sim)} <span class="sp"></span><button id="bRe">↻ Another attempt</button> <button id="bBack">Back to design</button>`; $('bRe').onclick = () => startAnim(a.def); $('bBack').onclick = () => { stopAnim(); $('banner').innerHTML = ''; draw(); }; return; }
+    raf = requestAnimationFrame(loop);
+  };
+  raf = requestAnimationFrame(loop);
+}
+function stopAnim() { cancelAnimationFrame(raf); S.anim = null; draw(); }
+$('btnWatch').onclick = () => startAnim();
+
+/* ---------------- Monte Carlo ---------------- */
+function runAnalysis() {
+  if (S.running) return; stopAnim(); S.running = true; $('btnRun').disabled = true; showTab('ana');
+  const jobs = [{ key: 'current', def: clone(S.def), n: 400 }, ...Object.keys(DEFENCES).map(k => ({ key: k, def: presetDef(k), n: 150 }))];
+  const total = jobs.reduce((a, j) => a + j.n, 0), res = {}, seed0 = (Math.random() * 1e9) | 0, opts = { lvlA: clone(S.lvlA), lvlD: clone(S.lvlD), pitch: clone(S.pitch) }, play = clone(S.play); let ji = 0, done = 0;
+  $('p-ana').innerHTML = '<h3>Simulating…</h3><div class="prog"><div id="pg"></div></div><div class="note" id="pgt"></div>';
+  const chunk = () => {
+    const j = jobs[ji], arr = res[j.key] || (res[j.key] = []), t0 = performance.now();
+    while (performance.now() - t0 < 25 && arr.length < j.n) { arr.push(Sim.runOne(play, j.def, (seed0 + arr.length * 7919 + ji * 104729) >>> 0, .04, opts)); done++; }
+    $('pg').style.width = (done / total * 100) + '%'; $('pgt').textContent = `${done} / ${total} attempts`;
+    if (arr.length >= j.n) ji++;
+    if (ji < jobs.length) return setTimeout(chunk, 0);
+    S.mc = { res: res.current, agg: Sim.aggregate(res.current), play };
+    S.table = Object.entries(DEFENCES).map(([k, d]) => ({ key: k, name: d.name, agg: Sim.aggregate(res[k]) }));
+    S.running = false; $('btnRun').disabled = false; renderAna(); draw();
+  };
+  setTimeout(chunk, 0);
+}
+$('btnRun').onclick = runAnalysis;
+
+/* ---------------- Analysis ---------------- */
+function insights(a, table, steps, np) {
+  const pros = [], cons = [], tips = [], n = a.n, c = k => a.rate(k);
+  const stageLoss = []; steps.forEach((st, i) => { const o = a.byStage[i] || {}; let tot = 0, top = null, tv = 0; for (const k of LOST) { const v = (o[k] || 0) / n; tot += v; if (v > tv) { tv = v; top = k; } } stageLoss.push({ i, st, tot, top, tv }); });
+  const worst = stageLoss.slice().sort((p, q) => q.tot - p.tot)[0];
+  const lbl = st => st.kind === 'shot' ? `the shot by ${st.from}` : `pass ${steps.indexOf(st) + 1} (${st.from}→${st.to}, ${st.type})`;
+  if (a.shotRate >= .45) pros.push(`Gets a shot away in <b>${pct(a.shotRate)}</b> of attempts.`);
+  if (a.goalRate >= .08 || a.xgPerRun >= .10) pros.push(`Real scoring threat: <b>${pct(a.goalRate)}</b> goals and <b>${a.xgPerRun.toFixed(2)}</b> expected goals per attempt.`);
+  if (a.shotRate > .2 && a.avgShotXg >= .12) pros.push(`Good chance quality — average shot is worth ${a.avgShotXg.toFixed(2)} xG from ~${a.avgShotDist.toFixed(0)} m.`);
+  if (a.shotRate > .3 && a.avgTShot < 6) pros.push(`Fast: the shot comes after about ${a.avgTShot.toFixed(1)} s, giving the defence little time to reorganise.`);
+  if (a.lostRate < .4) pros.push(`Low turnover risk — the ball is lost in only ${pct(a.lostRate)} of attempts.`);
+  if (a.lostRate > .15 && a.avgCover >= .7 * np) pros.push(`Safe if it breaks down: on average ${a.avgCover.toFixed(1)} of your outfield players are still goal-side of the ball.`);
+  const byX = table.slice().sort((p, q) => q.agg.xgPerRun - p.agg.xgPerRun), best = byX[0], wrst = byX[byX.length - 1];
+  if (best.agg.xgPerRun > .02) pros.push(`Works best against the <b>${best.name.toLowerCase()}</b> (${pct(best.agg.goalRate)} goals, ${pct(best.agg.shotRate)} shots).`);
+  if (c('offside') >= .1) { cons.push(`Runner caught <b>offside ${pct(c('offside'))}</b> of the time.`); tips.push('Offside: start the run later (a bigger delay, or trigger it on a later pass), or start it from deeper so the runner arrives onside as the ball is played.'); }
+  if (worst && worst.tot >= .2) {
+    const why = { intercepted: 'intercepted', tackled: 'lost to a tackle', offside: 'flagged offside', out: 'played out of play', lostAerial: 'lost in the air' }[worst.top];
+    cons.push(`Weak link is <b>${lbl(worst.st)}</b>: the play dies there ${pct(worst.tot)} of the time, mostly ${why}.`);
+    if (worst.top === 'intercepted') tips.push(`Interceptions at ${lbl(worst.st)}: change the pass type, move the receiver away from the nearest defender, or add a decoy run to pull the marker off the passing lane.`);
+    if (worst.top === 'tackled') tips.push(`Receiver gets closed down at ${lbl(worst.st)}: shorten the hold time, add a closer support option, or make the previous pass sharper.`);
+    if (worst.top === 'lostAerial') tips.push('Aerial duels are costly: put a second runner into the landing zone, play a more accurate ball, or keep it on the ground.');
+  }
+  if (c('tackled') >= .15 && !(worst && worst.top === 'tackled')) { cons.push(`Ball carrier is tackled in <b>${pct(c('tackled'))}</b> of attempts.`); tips.push('Carrier gets caught: shorter holds, or get rid of the ball earlier.'); }
+  if (c('out') >= .06) { cons.push(`Passes run out of play in ${pct(c('out'))} of attempts.`); tips.push('Keep the receiver and the target point further from the touchline/end line.'); }
+  if (c('lostAerial') >= .15 && !(worst && worst.top === 'lostAerial')) cons.push(`Loses the aerial duel in ${pct(c('lostAerial'))} of attempts.`);
+  if (a.shotRate > .2 && a.avgShotXg < .06) { cons.push(`Shots are low quality (avg ${a.avgShotXg.toFixed(2)} xG, from ~${a.avgShotDist.toFixed(0)} m).`); tips.push('Add one more pass or a longer run so the shot is taken closer to goal and at a better angle.'); }
+  if (a.lostRate >= .6) cons.push(`High overall turnover: the ball is lost in ${pct(a.lostRate)} of attempts.`);
+  if (a.lostRate > .3 && a.avgCover < .4 * np) { cons.push(`Leaves only <b>${a.avgCover.toFixed(1)}</b> players behind the ball when it breaks down — open to a counter-attack.`); tips.push('Keep two centre-backs and a holding midfielder back (give them no runs) for rest-defence.'); }
+  if (wrst.name !== best.name && wrst.agg.xgPerRun < best.agg.xgPerRun * .5) cons.push(`Struggles against the <b>${wrst.name.toLowerCase()}</b> (${pct(wrst.agg.goalRate)} goals, ${pct(wrst.agg.lostRate)} turnovers).`);
+  if (!pros.length) pros.push('No standout strengths against this defence yet.');
+  if (!cons.length) cons.push('No major weaknesses found against this defence.');
+  return { pros, cons, tips: tips.slice(0, 4) };
+}
+function renderAna() {
+  const el = $('p-ana');
+  if (S.running) return;
+  if (!S.mc) { el.innerHTML = '<div class="empty">Run the simulations to see how this play performs.</div>'; return; }
+  const a = S.mc.agg, steps = Sim.sanitizeSteps(S.mc.play), n = a.n, ins = insights(a, S.table, steps, S.mc.play.att.length);
+  const vc = a.xgPerRun >= .09 && a.lostRate < .5 ? ['v-good', 'Strong play against this defence'] : a.xgPerRun >= .04 ? ['v-mid', 'Promising but fragile'] : ['v-bad', 'Struggles — needs rework'];
+  const defName = S.defKey === 'custom' ? 'your custom defence' : DEFENCES[S.defKey].name.toLowerCase();
+  const stack = Object.keys(OUT).filter(k => a.cnt[k]).map(k => `<div style="width:${a.cnt[k] / n * 100}%;background:${OUT[k][1]}" title="${OUT[k][0]} ${pct(a.cnt[k] / n)}"></div>`).join('');
+  const key = Object.keys(OUT).filter(k => a.cnt[k]).map(k => `<span><i style="background:${OUT[k][1]}"></i>${OUT[k][0]} ${pct(a.cnt[k] / n)}</span>`).join('');
+  const stages = steps.map((st, i) => { const o = a.byStage[i] || {}, parts = Object.keys(o).filter(k => LOST.includes(k) || k === 'noshot').sort((p, q) => o[q] - o[p]).map(k => `${OUT[k][0].toLowerCase()} ${pct(o[k] / n)}`);
+    const tot = LOST.reduce((x, k) => x + (o[k] || 0), 0) / n; const name = st.kind === 'shot' ? `Shot (${st.from})` : `Pass ${i + 1}: ${st.from} → ${st.to} · ${st.type}`;
+    return `<div class="stage"><div class="h"><span>${name}</span><b style="color:${tot > .2 ? '#ff8b84' : 'var(--mu)'}">${tot ? pct(tot) + ' lost' : 'clean'}</b></div><div style="height:5px;background:#111;border-radius:3px;overflow:hidden"><div style="width:${tot * 100}%;height:100%;background:#e5534b"></div></div><div style="color:var(--mu);font-size:12px">${parts.join(' · ') || '—'}</div></div>`; }).join('');
+  const bestX = Math.max(...S.table.map(r => r.agg.xgPerRun)), worstX = Math.min(...S.table.map(r => r.agg.xgPerRun));
+  const rows = S.table.map(r => `<tr class="cl" data-k="${r.key}" title="Watch one attempt against this defence"><td>${r.name} ▶</td><td>${pct(r.agg.shotRate)}</td><td>${pct(r.agg.goalRate)}</td><td class="${r.agg.xgPerRun === bestX ? 'best' : r.agg.xgPerRun === worstX ? 'worst' : ''}">${r.agg.xgPerRun.toFixed(2)}</td><td>${pct(r.agg.lostRate)}</td></tr>`).join('');
+  el.innerHTML = `<div class="verdict ${vc[0]}">${vc[1]}<div style="font-weight:400;font-size:12.5px;opacity:.85">${n} simulated attempts against ${defName} · ${S.fmt} on ${S.pitch.L}×${S.pitch.Wd} m · ${S.lvlA.age} ${TIER_LABEL[S.lvlA.tier]} ${S.lvlA.gender} vs ${S.lvlD.age} ${TIER_LABEL[S.lvlD.tier]} ${S.lvlD.gender}</div></div>
+  <div class="kpis"><div class="kpi"><b>${pct(a.shotRate)}</b><span>Shot created</span></div><div class="kpi"><b>${pct(a.goalRate)}</b><span>Scored</span></div><div class="kpi"><b>${a.xgPerRun.toFixed(2)}</b><span>xG per attempt</span></div><div class="kpi"><b>${pct(a.lostRate)}</b><span>Ball lost</span></div><div class="kpi"><b>${a.shotRate ? a.avgTShot.toFixed(1) + 's' : '—'}</b><span>Time to shot</span></div><div class="kpi"><b>${a.avgCover ? a.avgCover.toFixed(1) : '—'}</b><span>Cover if lost</span></div></div>
+  <h3>Outcomes</h3><div class="stack">${stack}</div><div class="key">${key}</div>
+  <h3>✅ Pros</h3><ul class="pc pros">${ins.pros.map(x => `<li>${x}</li>`).join('')}</ul>
+  <h3>⚠️ Cons</h3><ul class="pc cons">${ins.cons.map(x => `<li>${x}</li>`).join('')}</ul>
+  ${ins.tips.length ? `<h3>💡 Try this</h3><ul class="pc tips">${ins.tips.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}
+  <h3>Where it breaks down</h3>${stages}
+  <h3>Against every defence</h3><table><tr><th>Defence</th><th>Shot</th><th>Goal</th><th>xG/att</th><th>Lost</th></tr>${rows}</table>
+  <p class="note">Dots on the pitch: green = goals, other colours = where shots were taken or where the ball was lost (colours as in the bar above). Results vary run to run; more attempts give steadier numbers.</p>`;
+  el.querySelectorAll('tr.cl').forEach(tr => tr.onclick = () => startAnim(presetDef(tr.dataset.k)));
+}
+
+/* ---------------- init ---------------- */
+renderTpls(); renderPlayPanel(); renderDef(); renderLvl(); renderFormat(); setTool('move');
+requestAnimationFrame(resize);
+})();
+
+</script>
+</body>
+</html>
